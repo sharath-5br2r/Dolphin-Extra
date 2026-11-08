@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write  # start the Discord post workflow
 
 jobs:
   # Cheap, no-checkout check that runs every schedule tick. Only network calls to look at tag
@@ -243,6 +244,14 @@ jobs:
             This is an unofficial community build, not affiliated with the Dolphin team.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A release published with GITHUB_TOKEN doesn't fire release-discord.yml's release
+      # trigger, so start it directly (workflow_dispatch is allowed from GITHUB_TOKEN).
+      - name: Post release to Discord
+        if: steps.merge.outputs.conflict == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run release-discord.yml -R "${{ github.repository }}" -f tag="${{ needs.check.outputs.release_tag }}"
 
       - name: Tag sync marker
         if: steps.merge.outputs.conflict == 'false'
