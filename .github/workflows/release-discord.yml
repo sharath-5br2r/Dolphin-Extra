@@ -2,6 +2,13 @@ name: Release to Discord
 on:
   release:
     types: [published]
+  # The sync workflow publishes releases with GITHUB_TOKEN, which never fires the
+  # release event above, so it starts this by hand with the new tag instead.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to post
+        required: true
 
 jobs:
   notify:
@@ -10,11 +17,10 @@ jobs:
       - name: Post release to Discord
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          NAME: ${{ github.event.release.name || github.event.release.tag_name }}
-          BODY: ${{ github.event.release.body }}
-          URL: ${{ github.event.release.html_url }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
           REPO: ${{ github.event.repository.name }}
         run: |
-          jq -n --arg t "$NAME" --arg d "${BODY:0:4000}" --arg u "$URL" --arg a "$REPO" \
-            '{embeds:[{author:{name:$a}, title:$t, url:$u, description:$d, color:5814783}]}' \
+          gh api "repos/${{ github.repository }}/releases/tags/$TAG" \
+          | jq --arg a "$REPO" '{embeds:[{author:{name:$a}, title:(.name // .tag_name), url:.html_url, description:((.body // "")[:4000]), color:5814783}]}' \
           | curl -sf -H "Content-Type: application/json" -d @- "$WEBHOOK"
