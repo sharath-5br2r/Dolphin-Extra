@@ -30,6 +30,7 @@ Provides:       bundled(enet)
 Provides:       bundled(xxhash)
 Provides:       bundled(cubeb)
 
+BuildRequires:  git
 BuildRequires:  cmake
 BuildRequires:  clang
 BuildRequires:  ccache
@@ -38,7 +39,9 @@ BuildRequires:  gettext
 BuildRequires:  glslang-devel
 BuildRequires:  spirv-tools-devel
 BuildRequires:  SDL3-devel
+%if !0%{?suse_version}
 BuildRequires:  libspng-devel
+%endif
 BuildRequires:  libcurl-devel
 BuildRequires:  mbedtls-devel
 BuildRequires:  minizip-ng-devel
