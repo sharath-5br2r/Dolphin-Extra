@@ -21,10 +21,17 @@ jobs:
             runner: ubuntu-latest
             target_triple: ""
             cmake_flags: ""
+            march_flag: ""
+          - arch: x86_64-v3
+            runner: ubuntu-latest
+            target_triple: ""
+            cmake_flags: ""
+            march_flag: "-march=x86-64-v3"
           - arch: arm64-v8a
             runner: ubuntu-24.04-arm
             target_triple: ""
             cmake_flags: ""
+            march_flag: ""
     env:
       CMAKE_C_COMPILER_LAUNCHER: "ccache"
       CMAKE_CXX_COMPILER_LAUNCHER: "ccache"
@@ -67,7 +74,7 @@ jobs:
         run: |
           mkdir build
           cd build
-          cmake -G "Ninja" -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG" -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" -DLINUX_LOCAL_DEV=true -DUSE_SYSTEM_LIBS=OFF ${{ matrix.cmake_flags }} ..
+          cmake -G "Ninja" -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.march_flag }}" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.march_flag }}" -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" -DLINUX_LOCAL_DEV=true -DUSE_SYSTEM_LIBS=OFF ..
 
       - name: Build (${{ matrix.arch }})
         run: |

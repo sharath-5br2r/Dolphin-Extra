@@ -20,9 +20,15 @@ jobs:
           - arch: x86_64
             runner: ubuntu-24.04
             patchelf_arch: x86_64
+            extra_cflags: ""
+          - arch: x86_64-v3
+            runner: ubuntu-24.04
+            patchelf_arch: x86_64
+            extra_cflags: "-march=x86-64-v3"
           - arch: aarch64
             runner: ubuntu-24.04-arm
             patchelf_arch: aarch64
+            extra_cflags: ""
     steps:
       - name: Checkout master branch
         uses: actions/checkout@v4
@@ -86,8 +92,8 @@ jobs:
             -DCMAKE_C_COMPILER=clang-23 \
             -DCMAKE_CXX_COMPILER=clang++-23 \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG" \
-            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG" \
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
