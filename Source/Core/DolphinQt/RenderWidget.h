@@ -5,9 +5,15 @@
 
 #include <QEvent>
 #include <QWidget>
+#include <memory>
 
 class QMouseEvent;
 class QTimer;
+class QWindow;
+namespace QtUtils
+{
+class RenderSurfaceHost;
+}
 
 class RenderWidget final : public QWidget
 {
@@ -15,6 +21,9 @@ class RenderWidget final : public QWidget
 
 public:
   explicit RenderWidget(QWidget* parent = nullptr);
+  ~RenderWidget() override;
+  void PrepareRenderSurface(bool recreate);
+  QWindow* GetRenderSurfaceWindow() const;
 
   bool event(QEvent* event) override;
   void showFullScreen();
@@ -26,11 +35,15 @@ public:
 
 signals:
   void EscapePressed();
+  void FullscreenRequested();
   void Closed();
   void HandleChanged(void* handle);
   void StateChanged(bool fullscreen);
   void SizeChanged(int new_width, int new_height);
   void FocusChanged(bool focus);
+
+public:
+  void RefreshInputCapture();
 
 private:
   void HandleCursorTimer();
@@ -47,6 +60,7 @@ private:
 
   static constexpr int MOUSE_HIDE_DELAY = 3000;
   QTimer* m_mouse_timer;
+  std::unique_ptr<QtUtils::RenderSurfaceHost> m_surface_host;
   QPoint m_last_mouse{};
   int m_last_window_width = 0;
   int m_last_window_height = 0;
@@ -56,4 +70,6 @@ private:
   bool m_dont_lock_cursor_on_show = false;
   bool m_waiting_for_message_box = false;
   bool m_should_unpause_on_focus = false;
+  bool m_menu_cursor_open = false;
+  bool m_menu_cursor_was_locked = false;
 };

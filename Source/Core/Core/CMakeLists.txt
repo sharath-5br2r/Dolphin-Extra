@@ -1,6 +1,8 @@
 add_library(core
   AchievementManager.cpp
   AchievementManager.h
+  AchievementSubmissionQueue.cpp
+  AchievementSubmissionQueue.h
   ActionReplay.cpp
   ActionReplay.h
   ARDecrypt.cpp
@@ -226,6 +228,8 @@ add_library(core
   HW/GCKeyboard.h
   HW/GCKeyboardEmu.cpp
   HW/GCKeyboardEmu.h
+  HW/GCMemcard/CloudSync.cpp
+  HW/GCMemcard/CloudSync.h
   HW/GCMemcard/GCIFile.cpp
   HW/GCMemcard/GCIFile.h
   HW/GCMemcard/GCMemcard.cpp
@@ -237,6 +241,8 @@ add_library(core
   HW/GCMemcard/GCMemcardRaw.h
   HW/GCMemcard/GCMemcardUtils.cpp
   HW/GCMemcard/GCMemcardUtils.h
+  HW/GCMemcard/RcloneUtils.cpp
+  HW/GCMemcard/RcloneUtils.h
   HW/GCPad.cpp
   HW/GCPad.h
   HW/GCPadEmu.cpp
@@ -582,10 +588,47 @@ add_library(core
   USBUtils.h
   WC24PatchEngine.cpp
   WC24PatchEngine.h
+  WiiForwarder.cpp
+  WiiForwarder.h
   WiiRoot.cpp
   WiiRoot.h
   WiiUtils.cpp
   WiiUtils.h
+  PrimeHack/AddressDB.cpp
+  PrimeHack/AddressDBInit.cpp
+  PrimeHack/EmuVariableManager.cpp
+  PrimeHack/ElfModLoaderInterface.cpp
+  PrimeHack/ElfModLoaderInterface.h
+  PrimeHack/GuestAllocator.cpp
+  PrimeHack/GuestAllocator.h
+  PrimeHack/HackConfig.cpp
+  PrimeHack/HackManager.cpp
+  PrimeHack/Mods/AllDoorAnyBeam.h
+  PrimeHack/Mods/AutoConvertFriendVouchers.cpp
+  PrimeHack/Mods/AutoEFB.cpp
+  PrimeHack/Mods/AutoFogToggleMP3.cpp
+  PrimeHack/Mods/AutoFogToggleMP3.h
+  PrimeHack/Mods/BloomIntensityMP3.cpp
+  PrimeHack/Mods/ContextSensitiveControls.cpp
+  PrimeHack/Mods/CutBeamFxMP1.cpp
+  PrimeHack/Mods/DisableBloom.h
+  PrimeHack/Mods/DisableHudMemoPopup.cpp
+  PrimeHack/Mods/ElfModLoader.cpp
+  PrimeHack/Mods/FpsControls.cpp
+  PrimeHack/Mods/FriendVouchers.h
+  PrimeHack/Mods/Invulnerability.h
+  PrimeHack/Mods/MapController.cpp
+  PrimeHack/Mods/Noclip.cpp
+  PrimeHack/Mods/PortalSkipMP2.cpp
+  PrimeHack/Mods/SkipCutscene.h
+  PrimeHack/Mods/SpringballButton.cpp
+  PrimeHack/Mods/STRGPatch.cpp
+  PrimeHack/Mods/ViewModifier.cpp
+  PrimeHack/PrimeMod.cpp
+  PrimeHack/PrimeUtils.cpp
+  PrimeHack/PrimeUtils.h
+  PrimeHack/Quaternion.cpp
+  PrimeHack/Transform.cpp
 )
 
 add_custom_command(
@@ -853,4 +896,9 @@ if(USE_RETRO_ACHIEVEMENTS)
   if(RC_CLIENT_SUPPORTS_RAINTEGRATION)
     target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
   endif()
+endif()
+
+if(TARGET rclone_static)
+  target_link_libraries(core PRIVATE rclone_static)
+  target_compile_definitions(core PRIVATE -DHAVE_STATIC_RCLONE=1)
 endif()

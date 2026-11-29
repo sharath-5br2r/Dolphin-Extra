@@ -40,6 +40,7 @@
 #include "Core/System.h"
 #include "Core/WiiRoot.h"
 
+#include "InputCommon/BigPictureInput.h"
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 #include "InputCommon/GCAdapter.h"
 
@@ -109,6 +110,7 @@ static void InitCustomPaths()
   File::SetUserPath(F_WIISDCARDIMAGE_IDX, Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH));
   File::SetUserPath(D_WIISDCARDSYNCFOLDER_IDX,
                     Config::Get(Config::MAIN_WII_SD_CARD_SYNC_FOLDER_PATH));
+  File::SetUserPath(D_LAUNCHERS_IDX, Config::Get(Config::MAIN_LAUNCHER_PATH));
   File::CreateFullPath(File::GetUserPath(D_WIISDCARDSYNCFOLDER_IDX));
 #ifdef HAS_LIBMGBA
   File::SetUserPath(F_GBABIOS_IDX, Config::Get(Config::MAIN_GBA_BIOS_PATH));
@@ -119,7 +121,7 @@ static void InitCustomPaths()
 
 static void RefreshConfig()
 {
-  Common::SetEnableAlert(Config::Get(Config::MAIN_USE_PANIC_HANDLERS));
+  Common::SetEnableAlert(false); // Panic Handlers forced off
   Common::SetAbortOnPanicAlert(Config::Get(Config::MAIN_ABORT_ON_PANIC_ALERT));
 }
 
@@ -189,6 +191,7 @@ void InitControllers(const WindowSystemInfo& wsi)
   Keyboard::Initialize();
   Wiimote::Initialize(Wiimote::InitializeMode::DO_NOT_WAIT_FOR_WIIMOTES);
   HotkeyManagerEmu::Initialize();
+  BigPictureInput::Initialize();
   FreeLook::Initialize();
 }
 
@@ -199,6 +202,7 @@ void ShutdownControllers()
   Keyboard::Shutdown();
   Wiimote::Shutdown();
   HotkeyManagerEmu::Shutdown();
+  BigPictureInput::Shutdown();
   FreeLook::Shutdown();
 
   g_controller_interface.Shutdown();
@@ -287,11 +291,11 @@ void CreateDirectories()
   File::CreateFullPath(File::GetUserPath(D_MAPS_IDX));
   File::CreateFullPath(File::GetUserPath(D_SCREENSHOTS_IDX));
   File::CreateFullPath(File::GetUserPath(D_SHADERS_IDX));
-  File::CreateFullPath(File::GetUserPath(D_SHADERS_IDX) + ANAGLYPH_DIR DIR_SEP);
   File::CreateFullPath(File::GetUserPath(D_RETROACHIEVEMENTSCACHE_IDX));
   File::CreateFullPath(File::GetUserPath(D_STATESAVES_IDX));
   File::CreateFullPath(File::GetUserPath(D_ASM_ROOT_IDX));
   File::CreateFullPath(File::GetUserPath(D_WFSROOT_IDX));
+  File::CreateFullPath(File::GetUserPath(D_PRIMEHACK_MODLOADER_IDX));
 #ifndef ANDROID
   File::CreateFullPath(File::GetUserPath(D_THEMES_IDX));
   File::CreateFullPath(File::GetUserPath(D_STYLES_IDX));

@@ -20,6 +20,7 @@ const Info<int> GFX_ADAPTER{{System::GFX, "Hardware", "Adapter"}, 0};
 
 const Info<bool> GFX_WIDESCREEN_HACK{{System::GFX, "Settings", "wideScreenHack"}, false};
 const Info<AspectMode> GFX_ASPECT_RATIO{{System::GFX, "Settings", "AspectRatio"}, AspectMode::Auto};
+const Info<bool> GFX_INTEGER_SCALING{{System::GFX, "Settings", "IntegerScaling"}, false};
 const Info<int> GFX_CUSTOM_ASPECT_RATIO_WIDTH{{System::GFX, "Settings", "CustomAspectRatioWidth"},
                                               1};
 const Info<int> GFX_CUSTOM_ASPECT_RATIO_HEIGHT{{System::GFX, "Settings", "CustomAspectRatioHeight"},
@@ -104,11 +105,12 @@ const Info<bool> GFX_BACKEND_MULTITHREADING{{System::GFX, "Settings", "BackendMu
 const Info<int> GFX_COMMAND_BUFFER_EXECUTE_INTERVAL{
     {System::GFX, "Settings", "CommandBufferExecuteInterval"}, 100};
 
+
 const Info<bool> GFX_SHADER_CACHE{{System::GFX, "Settings", "ShaderCache"}, true};
 const Info<bool> GFX_WAIT_FOR_SHADERS_BEFORE_STARTING{
-    {System::GFX, "Settings", "WaitForShadersBeforeStarting"}, false};
+  {System::GFX, "Settings", "WaitForShadersBeforeStarting"}, false};
 const Info<ShaderCompilationMode> GFX_SHADER_COMPILATION_MODE{
-    {System::GFX, "Settings", "ShaderCompilationMode"}, ShaderCompilationMode::Synchronous};
+  {System::GFX, "Settings", "ShaderCompilationMode"}, ShaderCompilationMode::AsynchronousUberShaders};
 const Info<int> GFX_SHADER_COMPILER_THREADS{{System::GFX, "Settings", "ShaderCompilerThreads"}, 1};
 const Info<int> GFX_SHADER_PRECOMPILER_THREADS{
     {System::GFX, "Settings", "ShaderPrecompilerThreads"}, -1};
@@ -133,6 +135,35 @@ const Info<bool> GFX_PREFER_GLES{{System::GFX, "Settings", "PreferGLES"}, false}
 const Info<bool> GFX_MODS_ENABLE{{System::GFX, "Settings", "EnableMods"}, false};
 
 const Info<std::string> GFX_DRIVER_LIB_NAME{{System::GFX, "Settings", "DriverLibName"}, ""};
+const Info<std::string> GFX_DRIVER_PACKAGE{{System::GFX, "Settings", "DriverPackage"}, ""};
+
+// Kill switch for the librashader chain's dynamic-rendering path (used only when the device
+// supports the feature). Lets a driver-specific problem be worked around from GFX.ini.
+const Info<bool> GFX_LIBRASHADER_DYNAMIC_RENDERING{
+    {System::GFX, "Settings", "LibrashaderDynamicRendering"}, true};
+
+// Debug aid for the "crt-royale renders dark" investigation: dumps the images entering and
+// leaving the librashader chain, once, so their means can be compared against a reference
+// render. Deliberately not exposed in the UI.
+//
+// Two hazards, which are why it stays out of the UI. Both are documented in the design doc's
+// section 7.2 (docs/superpowers/specs/2026-09-16-librashader-desktop-runtimes-design.md):
+//   - The output dump takes the device down on D3D11 and D3D12 whenever the backbuffer is not
+//     RGBA8. AbstractTexture::Save stages through an RGBA8 readback texture whatever the source
+//     format is, and D3D rejects that cross-format copy; on Vulkan the same copy is byte-legal at
+//     4 bytes per pixel, so it silently produces a PNG of misread words instead of failing. A
+//     10-bit swapchain is the common case, not a corner case.
+//   - The one-shot budget is only spent on the success path, so if RunFrame fails the input dump
+//     repeats every frame for as long as it keeps failing.
+const Info<bool> GFX_LIBRASHADER_DUMP_CHAIN_IMAGES{
+    {System::GFX, "Settings", "LibrashaderDumpChainImages"}, false};
+
+// How many post-processed frames to let past before the dump above fires. A game's first frames
+// are the console's black boot screen, so the default of 0 -- the frame the chain first runs on --
+// yields two bit-exact black PNGs and no measurement. Set this to land the capture on a frame the
+// game has actually drawn. Also deliberately not exposed in the UI.
+const Info<u32> GFX_LIBRASHADER_DUMP_CHAIN_DELAY_FRAMES{
+    {System::GFX, "Settings", "LibrashaderDumpChainDelayFrames"}, 0};
 
 const Info<VertexLoaderType> GFX_VERTEX_LOADER_TYPE{{System::GFX, "Settings", "VertexLoaderType"},
                                                     VertexLoaderType::Native};
@@ -201,7 +232,7 @@ const Info<u8> GFX_HACK_SKIP_EFB_COPY_TO_RAM_CLEAR_BYTE{
 const Info<bool> GFX_HACK_SKIP_XFB_COPY_TO_RAM{{System::GFX, "Hacks", "XFBToTextureEnable"}, true};
 const Info<bool> GFX_HACK_DISABLE_COPY_TO_VRAM{{System::GFX, "Hacks", "DisableCopyToVRAM"}, false};
 const Info<bool> GFX_HACK_DEFER_EFB_COPIES{{System::GFX, "Hacks", "DeferEFBCopies"}, true};
-const Info<bool> GFX_HACK_IMMEDIATE_XFB{{System::GFX, "Hacks", "ImmediateXFBEnable"}, false};
+const Info<bool> GFX_HACK_IMMEDIATE_XFB{{System::GFX, "Hacks", "ImmediateXFBEnable"}, true};
 const Info<bool> GFX_HACK_CAP_IMMEDIATE_XFB{{System::GFX, "Hacks", "CapImmediateXFB"}, false};
 const Info<bool> GFX_HACK_SKIP_DUPLICATE_XFBS{{System::GFX, "Hacks", "SkipDuplicateXFBs"}, true};
 const Info<bool> GFX_HACK_EARLY_XFB_OUTPUT{{System::GFX, "Hacks", "EarlyXFBOutput"}, true};
@@ -221,5 +252,25 @@ const Info<bool> GFX_HACK_NO_MIPMAPPING{{System::GFX, "Hacks", "NoMipmapping"}, 
 // Graphics.GameSpecific
 
 const Info<bool> GFX_PERF_QUERIES_ENABLE{{System::GFX, "GameSpecific", "PerfQueriesEnable"}, false};
+
+// Graphics.PrimeHack
+const Info<bool> AUTO_EFB{{System::GFX, "PrimeHack Misc", "AutoEFBMP"}, true};
+const Info<bool> LOCKCAMERA_IN_PUZZLES{{System::GFX, "PrimeHack Misc", "Lock Camera in Motion Puzzles"}, true};
+const Info<bool> DISABLE_BLOOM{{System::GFX, "PrimeHack Misc", "DisableBloom"}, false};
+const Info<bool> REDUCE_BLOOM{{System::GFX, "PrimeHack Misc", "ReduceBloom"}, true};
+const Info<int> BLOOM_INTENSITY{{System::GFX, "PrimeHack Misc", "BloomIntensity"}, 65};
+const Info<bool> TOGGLE_CULLING{{System::GFX, "PrimeHack Misc", "ToggleCulling"}, false};
+const Info<bool> ENABLE_SECONDARY_GUNFX{{System::GFX, "PrimeHack Misc", "EnableSecondaryGunFX"}, false};
+const Info<bool> GC_SHOW_CROSSHAIR{ {System::GFX, "PrimeHack Misc", "GC_ShowCrosshair"}, false };
+const Info<int> GC_CROSSHAIR_COLOR_RGBA{ {System::GFX, "PrimeHack Misc", "GC_Crosshair_Color_RGBA"}, 0x4b7ea331 };
+const Info<bool> AUTO_FOG_TOGGLE_MP3{{System::GFX, "PrimeHack Misc", "Auto_Fog_Toggle_MP3"}, true};
+
+const Info<bool> TOGGLE_ARM_REPOSITION{{System::GFX, "PrimeHack Misc", "ToggleArmRePosition"}, true};
+const Info<bool> FOV_ENABLE{{System::GFX, "PrimeHack Misc", "FOV_Toggle"}, false};
+const Info<int> FOV{{System::GFX, "PrimeHack Misc", "Field of View"}, 60};
+const Info<int> ARMPOSITION_MODE{{System::GFX, "PrimeHack Misc", "ArmPosition_Mode"}, 0};
+const Info<int> ARMPOSITION_UPDOWN{{System::GFX, "PrimeHack Misc", "ArmPosition_UPDOWN"}, -30};
+const Info<int> ARMPOSITION_LEFTRIGHT{{System::GFX, "PrimeHack Misc", "ArmPosition_LEFTRIGHT"}, 25};
+const Info<int> ARMPOSITION_FORWARDBACK{{System::GFX, "PrimeHack Misc", "ArmPosition_FORWARDBACK"}, -35};
 
 }  // namespace Config

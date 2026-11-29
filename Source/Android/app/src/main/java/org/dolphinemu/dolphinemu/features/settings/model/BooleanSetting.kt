@@ -171,6 +171,12 @@ enum class BooleanSetting(
         "PermissionAsked",
         false
     ),
+    MAIN_CLOUDSYNC_ENABLED(
+        Settings.FILE_DOLPHIN,
+        Settings.SECTION_CLOUDSYNC,
+        "Enabled",
+        true
+    ),
     MAIN_RECURSIVE_ISO_PATHS(
         Settings.FILE_DOLPHIN,
         Settings.SECTION_INI_GENERAL,
@@ -182,6 +188,12 @@ enum class BooleanSetting(
         Settings.SECTION_INI_GENERAL,
         "UseGameCovers",
         true
+    ),
+    MAIN_COLLAPSE_MULTI_DISC_GAMES(
+        Settings.FILE_DOLPHIN,
+        Settings.SECTION_INI_GAME_LIST,
+        "CollapseMultiDiscGames",
+        false
     ),
     MAIN_DEBUG_JIT_OFF(Settings.FILE_DOLPHIN, Settings.SECTION_DEBUG, "JitOff", false),
     MAIN_DEBUG_JIT_LOAD_STORE_OFF(
@@ -679,6 +691,12 @@ enum class BooleanSetting(
     SYSCONF_WIIMOTE_MOTOR(Settings.FILE_SYSCONF, "BT", "MOT", true),
     GFX_VSYNC(Settings.FILE_GFX, Settings.SECTION_GFX_HARDWARE, "VSync", false),
     GFX_WIDESCREEN_HACK(Settings.FILE_GFX, Settings.SECTION_GFX_SETTINGS, "wideScreenHack", false),
+    GFX_INTEGER_SCALING(
+        Settings.FILE_GFX,
+        Settings.SECTION_GFX_SETTINGS,
+        "IntegerScaling",
+        false
+    ),
     GFX_CROP_TO_ASPECT_RATIO(Settings.FILE_GFX, Settings.SECTION_GFX_SETTINGS, "Crop", false),
     GFX_CROP_CUSTOM(Settings.FILE_GFX, Settings.SECTION_GFX_SETTINGS, "CropCustom", false),
     GFX_SHOW_FPS(Settings.FILE_GFX, Settings.SECTION_GFX_SETTINGS, "ShowFPS", false),
@@ -947,14 +965,22 @@ enum class BooleanSetting(
         "ProgressEnabled",
         false
     ),
+    ACHIEVEMENTS_OFFLINE_QUEUE_ENABLED(
+        Settings.FILE_ACHIEVEMENTS,
+        Settings.SECTION_ACHIEVEMENTS,
+        "OfflineQueueEnabled",
+        true
+    ),
     ACHIEVEMENTS_SOUND_ENABLED(
         Settings.FILE_ACHIEVEMENTS,
         Settings.SECTION_ACHIEVEMENTS,
         "SoundFeedback",
         true
     ),
-    NETPLAY_USE_UPNP(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "UseUPNP", false),
-    NETPLAY_SKIP_DUAL_CORE_WARNING(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "SkipDualCoreWarning", false);
+    NETPLAY_USE_UPNP(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "UseUPNP", true),
+    NETPLAY_SKIP_DUAL_CORE_WARNING(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "SkipDualCoreWarning", false),
+    NETPLAY_BRAWL_MUSIC_OFF(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "BrawlMusicOff", false),
+    NETPLAY_SPECTATOR_MODE(Settings.FILE_DOLPHIN, Settings.SECTION_INI_NETPLAY, "IsSpectator", false);
 
     override val isOverridden: Boolean
         get() = NativeConfig.isOverridden(file, section, key)

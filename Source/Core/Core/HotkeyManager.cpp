@@ -14,6 +14,7 @@
 #include "Common/Assert.h"
 #include "Common/Common.h"
 #include "Common/CommonTypes.h"
+#include "Common/FileUtil.h"
 
 #include "InputCommon/ControllerEmu/ControlGroup/Buttons.h"
 #include "InputCommon/ControllerEmu/ControlGroup/ControlGroup.h"
@@ -25,6 +26,7 @@ constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
     _trans("Change Disc"),
     _trans("Eject Disc"),
     _trans("Refresh Game List"),
+    _trans("Open Pause Menu"),
     _trans("Toggle Pause"),
     _trans("Stop"),
     _trans("Reset"),
@@ -34,6 +36,8 @@ constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
     _trans("Unlock Cursor"),
     _trans("Center Mouse"),
     _trans("Activate NetPlay Chat"),
+    _trans("Hide NetPlay Chat"),
+    _trans("Show NetPlay Chat"),
     _trans("Control NetPlay Golf Mode"),
 #ifdef USE_RETRO_ACHIEVEMENTS
     _trans("Open Achievements"),
@@ -124,7 +128,6 @@ constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
 
     _trans("Toggle 3D Side-by-Side"),
     _trans("Toggle 3D Top-Bottom"),
-    _trans("Toggle 3D Anaglyph"),
     _trans("Decrease Depth"),
     _trans("Increase Depth"),
     _trans("Decrease Convergence"),
@@ -197,7 +200,13 @@ constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
     _trans("4x"),
 
     _trans("Show Skylanders Portal"),
-    _trans("Show Infinity Base")
+    _trans("Show Infinity Base"),
+
+    _trans("Toggle Noclip"),
+    _trans("Toggle Invulnerability"),
+    _trans("Skip Cutscene"),
+    _trans("Restore Dashing"),
+    _trans("Toggle Motion Lock"),
 }};
 // clang-format on
 static_assert(NUM_HOTKEYS == s_hotkey_labels.size(), "Wrong count of hotkey_labels");
@@ -268,7 +277,34 @@ void Initialize()
 
 void LoadConfig()
 {
+  const auto lock = ControllerEmu::EmulatedController::GetStateLock();
   s_config.LoadConfig();
+  // Older Hotkeys.ini files predate this binding. Seed it once, preserving both
+  // custom bindings and a deliberately cleared binding on subsequent loads.
+  const auto path = File::GetUserPath(D_CONFIG_IDX) + "Hotkeys.ini";
+  Common::IniFile ini;
+  ini.Load(path);
+  auto* section = ini.GetOrCreateSection("Hotkeys");
+  if (!section->Exists("PauseMenuBindingInitialized"))
+  {
+    auto* controller = static_cast<HotkeyManager*>(s_config.GetController(0));
+    if (!section->Exists("General/Open Pause Menu"))
+    {
+#ifdef _WIN32
+      const char* escape = "ESCAPE";
+#else
+      const char* escape = "Escape";
+#endif
+      controller->GetHotkeyGroup(HKGP_GENERAL)
+          ->SetControlExpression(controller->GetIndexForGroup(HKGP_GENERAL, HK_OPEN_PAUSE_MENU),
+                                 escape);
+      controller->UpdateReferences(g_controller_interface);
+    }
+    s_config.SaveConfig();
+    ini.Load(path);
+    ini.GetOrCreateSection("Hotkeys")->Set("PauseMenuBindingInitialized", true);
+    ini.Save(path);
+  }
 }
 
 ControllerEmu::ControlGroup* GetHotkeyGroup(HotkeyGroup group)
@@ -314,7 +350,7 @@ constexpr std::array<HotkeyGroupInfo, NUM_HOTKEY_GROUPS> s_groups_info = {
      {_trans("Internal Resolution"), HK_INCREASE_IR, HK_DECREASE_IR},
      {_trans("Freelook"), HK_FREELOOK_TOGGLE, HK_FREELOOK_TOGGLE},
      // i18n: Stereoscopic 3D
-     {_trans("3D"), HK_TOGGLE_STEREO_SIDE_BY_SIDE, HK_TOGGLE_STEREO_ANAGLYPH},
+     {_trans("3D"), HK_TOGGLE_STEREO_SIDE_BY_SIDE, HK_TOGGLE_STEREO_TOP_AND_BOTTOM},
      // i18n: Stereoscopic 3D
      {_trans("3D Depth"), HK_DECREASE_DEPTH, HK_INCREASE_CONVERGENCE},
      {_trans("Load State"), HK_LOAD_STATE_SLOT_1, HK_LOAD_STATE_SLOT_SELECTED},
@@ -325,7 +361,9 @@ constexpr std::array<HotkeyGroupInfo, NUM_HOTKEY_GROUPS> s_groups_info = {
      {_trans("GBA Core"), HK_GBA_LOAD, HK_GBA_RESET, true},
      {_trans("GBA Volume"), HK_GBA_VOLUME_DOWN, HK_GBA_TOGGLE_MUTE, true},
      {_trans("GBA Window Size"), HK_GBA_1X, HK_GBA_4X, true},
-     {_trans("USB Emulation Devices"), HK_SKYLANDERS_PORTAL, HK_INFINITY_BASE}}};
+     {_trans("USB Emulation Devices"), HK_SKYLANDERS_PORTAL, HK_INFINITY_BASE},
+     {_trans("PrimeHack Cheats"), HK_NOCLIP_TOGGLE, HK_RESTORE_DASHING},
+     {_trans("PrimeHack Graphics"), HK_MOTION_LOCK, HK_MOTION_LOCK}}};
 
 HotkeyManager::HotkeyManager()
 {
@@ -410,11 +448,22 @@ void HotkeyManager::LoadDefaults(const ControllerInterface& ciface)
   // General hotkeys
   set_key_expression(HK_OPEN, hotkey_string({"Ctrl", "O"}));
   set_key_expression(HK_PLAY_PAUSE, "F10");
+  set_key_expression(HK_ACTIVATE_CHAT, "T");
 #ifdef _WIN32
+  set_key_expression(HK_VOLUME_DOWN, "DOWN");
+  set_key_expression(HK_VOLUME_UP, "UP");
+  set_key_expression(HK_COLLAPSE_CHAT, "LEFT");
+  set_key_expression(HK_EXPAND_CHAT, "RIGHT");
   set_key_expression(HK_STOP, "ESCAPE");
+  set_key_expression(HK_OPEN_PAUSE_MENU, "ESCAPE");
   set_key_expression(HK_FULLSCREEN, hotkey_string({"Alt", "RETURN"}));
 #else
+  set_key_expression(HK_VOLUME_DOWN, "Down");
+  set_key_expression(HK_VOLUME_UP, "Up");
+  set_key_expression(HK_COLLAPSE_CHAT, "Left");
+  set_key_expression(HK_EXPAND_CHAT, "Right");
   set_key_expression(HK_STOP, "Escape");
+  set_key_expression(HK_OPEN_PAUSE_MENU, "Escape");
   set_key_expression(HK_FULLSCREEN, hotkey_string({"Alt", "Return"}));
 #endif
 #ifdef USE_RETRO_ACHIEVEMENTS

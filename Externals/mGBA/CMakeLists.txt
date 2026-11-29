@@ -8,6 +8,7 @@ target_link_libraries(mgba ZLIB::ZLIB)
 if(NOT MSVC)
   target_compile_options(mgba PRIVATE -Wno-unused-parameter -Wno-unused-result -Wno-unused-variable)
 endif()
+target_compile_options(mgba PRIVATE $<$<C_COMPILER_ID:Clang>:-Wno-incompatible-pointer-types>)
 
 if(ANDROID)
   target_compile_definitions(mgba PUBLIC ENABLE_VFS_FD)
