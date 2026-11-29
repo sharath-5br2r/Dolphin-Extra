@@ -3,13 +3,23 @@
 
 #pragma once
 
+#include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointer>
 #include <QStringList>
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
+
+#include "Common/BigPicture/Contracts.h"
+#include "Common/HookableEvent.h"
+#include "Common/WorkQueueThread.h"
+#include "DolphinQt/BigPictureAchievements.h"
+#include "DolphinQt/BigPictureGraphicsConfig.h"
+#include "DolphinQt/BigPictureSettings.h"
 
 #ifdef USE_RETRO_ACHIEVEMENTS
 #include "Common/Config/Config.h"
@@ -21,17 +31,26 @@
 class QMenu;
 class QStackedWidget;
 class QString;
+class QTimer;
+
+namespace State
+{
+struct OperationResult;
+}
 
 class AchievementsWindow;
 class AssemblerWidget;
 class BreakpointWidget;
+class BigPictureHost;
+class BigPictureLibrary;
+class BigPictureTextInput;
 struct BootParameters;
 class CheatsManager;
 class CodeWidget;
 class DiscordHandler;
 class DragEnterEvent;
+class EmulationStatusWidget;
 class FreeLookWindow;
-class GameCount;
 class GameList;
 class GBATASInputWindow;
 class GCTASInputWindow;
@@ -48,7 +67,6 @@ class NetPlaySetupDialog;
 class NetworkWidget;
 class RegisterWidget;
 class RenderWidget;
-class SearchBar;
 class SettingsWindow;
 class SkylanderPortalWindow;
 class ThreadWidget;
@@ -64,6 +82,11 @@ namespace Core
 class System;
 }
 
+namespace Ui
+{
+class MainWindow;
+}
+
 namespace DiscIO
 {
 enum class Region;
@@ -72,6 +95,11 @@ enum class Region;
 namespace UICommon
 {
 class GameFile;
+}
+
+namespace VideoCommon::BigPicture
+{
+class StandaloneSession;
 }
 
 namespace X11Utils
@@ -85,7 +113,7 @@ class MainWindow final : public QMainWindow
 
 public:
   explicit MainWindow(Core::System& system, std::unique_ptr<BootParameters> boot_parameters,
-                      const std::string& movie_path);
+                      const std::string& movie_path, bool start_big_picture = false);
   ~MainWindow() override;
 
   WindowSystemInfo GetWindowSystemInfo() const;
@@ -93,7 +121,10 @@ public:
   bool eventFilter(QObject* object, QEvent* event) override;
   QMenu* createPopupMenu() override;
 
+  void ShowControllersWindow();
   void ShowTriforceWindow();
+  BigPictureHost* GetBigPictureHost() const { return m_big_picture_host; }
+  void EnterBigPicture();
 
 signals:
   void ReadOnlyModeChanged(bool read_only);
@@ -108,6 +139,8 @@ private:
 
   // May ask for confirmation. Returns whether or not it actually stopped.
   bool RequestStop();
+  bool RequestStopWithConfirmation(bool confirmed, bool save_continuation = false);
+  bool CanSaveContinuation() const;
   void ForceStop();
   void Reset();
   void FrameAdvance();
@@ -131,6 +164,7 @@ private:
   void SetFullScreenResolution(bool fullscreen);
 
   void FullScreen();
+  void FocusRenderWidget();
   void UnlockCursor();
   void ScreenShot();
 
@@ -143,11 +177,39 @@ private:
   void ConnectRenderWidget();
   void ConnectStack();
   void ConnectToolBar();
+  void UpdateStatusBar();
 
   void InitControllers();
   void ShutdownControllers();
 
   void InitCoreCallbacks();
+  void RefreshBigPictureStateSlots();
+  // Reads a game's slot headers and previews off the UI thread; the browser shows its loading
+  // text until they arrive.
+  void RequestBigPictureStateSlots(std::string game_id);
+  void ClearBigPictureStateSlots();
+  // Big Picture save and load commands stay pending until the core reports their outcome.
+  void BeginBigPictureStateRequest(std::uint64_t command_id, bool save, int slot);
+  void OnBigPictureStateResult(const State::OperationResult& result);
+  void RefreshBigPictureLibrary();
+  void PrepareBigPictureSurface();
+  bool LeaveBigPictureForDesktop(std::uint64_t generation);
+  enum class StandaloneStop
+  {
+    None,
+    Desktop,
+    Boot,
+    Restart,
+    Exit,
+    OpenGame,
+    Settings
+  };
+  void StopStandalone(StandaloneStop next);
+  BigPicture::HostState ReadBigPictureState();
+  BigPicture::Result ExecuteBigPictureCommand(const BigPicture::Command& command);
+  void ClearContinuationBoot();
+  void PollStandalone();
+  void CompleteStandaloneStop(StandaloneStop next, bool failed);
 
   enum class ScanForSecondDisc
   {
@@ -157,24 +219,30 @@ private:
 
   void ScanForSecondDiscAndStartGame(const UICommon::GameFile& game,
                                      std::unique_ptr<BootSessionData> boot_session_data = nullptr);
+  std::optional<std::string> ChooseLibraryDisc(const std::string& path);
   void StartGame(const QString& path, ScanForSecondDisc scan,
                  std::unique_ptr<BootSessionData> boot_session_data = nullptr);
   void StartGame(const std::string& path, ScanForSecondDisc scan,
                  std::unique_ptr<BootSessionData> boot_session_data = nullptr);
   void StartGame(const std::vector<std::string>& paths,
                  std::unique_ptr<BootSessionData> boot_session_data = nullptr);
-  void StartGame(std::unique_ptr<BootParameters>&& parameters);
-  void ShowRenderWidget();
+  void StartGame(std::unique_ptr<BootParameters>&& parameters, bool continuation_checked = false);
+  void ShowRenderWidget(bool preserve_window = false);
   void HideRenderWidget(bool reinit = true, bool is_exit = false);
 
   void ShowSettingsWindow();
   void ShowGeneralWindow();
   void ShowAudioWindow();
-  void ShowControllersWindow();
   void ShowGraphicsWindow();
+  void ShowCloudSavesWindow();
   void ShowFreeLookWindow();
   void ShowAboutDialog();
+  #ifdef SHOW_UPDATER
+  void ShowUpdateDialog();
+  void CheckForUpdatesAuto();
+#endif  // SHOW_UPDATER
   void ShowHotkeyDialog();
+  void ShowBigPictureInputDialog(int controller);
   void ShowNetPlaySetupDialog();
   void ShowNetPlayBrowser();
   void ShowFIFOPlayer();
@@ -211,6 +279,8 @@ private:
   void OnStopRecording();
   void OnExportRecording();
   void OnActivateChat();
+  void OnCollapseChat();
+  void OnExpandChat();
   void OnRequestGolfControl();
   void ShowTASInput();
   void ShowOSDWindow();
@@ -232,6 +302,62 @@ private:
   QSize sizeHint() const override;
 
   Core::System& m_system;
+  std::unique_ptr<Ui::MainWindow> m_ui;
+  BigPictureHost* m_big_picture_host = nullptr;
+  BigPictureAchievements m_big_picture_achievements;
+  std::shared_ptr<const BigPicture::LibraryImage> m_big_picture_avatar;
+  std::optional<BigPictureSettings::Game> m_big_picture_properties_game;
+  std::unique_ptr<BigPictureSettings> m_big_picture_settings;
+  bool m_settings_post_processing = false;
+  BigPictureLibrary* m_big_picture_library = nullptr;
+  // The game files last published to Big Picture, used to detect actual cover changes.
+  std::map<std::string, std::shared_ptr<const UICommon::GameFile>> m_big_picture_cover_sources;
+  bool m_big_picture_refresh_queued = false;
+  QPointer<BigPictureTextInput> m_big_picture_text_input;
+  std::uint64_t m_big_picture_text_generation = 0;
+  bool m_big_picture_text_queued = false;
+  QTimer* m_library_timer = nullptr;
+  bool m_big_picture_system_menu_available = false;
+  std::array<BigPicture::StateSlot, BigPicture::STATE_SLOT_COUNT> m_big_picture_state_slots;
+  bool m_big_picture_state_slots_ready = false;
+  Common::EventHook m_state_save_hook;
+  Common::EventHook m_state_result_hook;
+  struct StateSlotJob
+  {
+    std::uint64_t revision = 0;
+    std::string game_id;
+  };
+  std::uint64_t m_big_picture_state_slots_revision = 0;
+  Common::WorkQueueThread<StateSlotJob> m_state_slot_worker;
+  struct BigPictureStateRequest
+  {
+    std::uint64_t command_id = 0;
+    bool save = false;
+    std::string filename;
+  };
+  std::optional<BigPictureStateRequest> m_big_picture_state_request;
+  bool m_big_picture_disc_game = false;
+  std::string m_big_picture_disc_path;
+  QElapsedTimer m_big_picture_play_timer;
+  qint64 m_big_picture_session_ms = 0;
+  qint64 m_big_picture_previous_play_ms = 0;
+  bool m_big_picture_play_time_started = false;
+  void ShowBigPictureTextInput(std::uint64_t generation);
+  std::unique_ptr<VideoCommon::BigPicture::StandaloneSession> m_standalone;
+  QTimer* m_standalone_timer = nullptr;
+  StandaloneStop m_standalone_stop = StandaloneStop::None;
+  bool m_big_picture_requested = false;
+  bool m_standalone_ready = false;
+  bool m_standalone_restart_queued = false;
+  Config::LayerMap m_standalone_graphics_config;
+  Config::LayerMap m_big_picture_surface_config;
+  bool m_shutting_down = false;
+  std::uint64_t m_standalone_serial = 0;
+  std::unique_ptr<BootParameters> m_standalone_boot;
+  bool m_standalone_continuation_checked = false;
+  std::unique_ptr<BootParameters> m_continuation_boot;
+  std::string m_continuation_path;
+  std::string m_continuation_boot_path;
 
 #ifdef HAVE_XRANDR
   std::unique_ptr<X11Utils::XRRConfiguration> m_xrr_config;
@@ -240,11 +366,13 @@ private:
   QStackedWidget* m_stack;
   ToolBar* m_tool_bar;
   MenuBar* m_menu_bar;
-  SearchBar* m_search_bar;
-  GameList* m_game_list;
-  GameCount* m_game_count;
+  GameList* m_game_list = nullptr;
+  EmulationStatusWidget* m_emulation_status;
   RenderWidget* m_render_widget = nullptr;
+  int m_total_games = 0;
+  int m_visible_games = 0;
   bool m_rendering_to_main;
+  QTimer* m_graceful_shutdown_timer = nullptr;
   bool m_stop_confirm_showing = false;
   bool m_stop_requested = false;
   bool m_exit_requested = false;
@@ -261,6 +389,7 @@ private:
   WiiSpeakWindow* m_wii_speak_window = nullptr;
   LogitechMicWindow* m_logitech_mic_window = nullptr;
   MappingWindow* m_hotkey_window = nullptr;
+  std::array<MappingWindow*, 4> m_big_picture_input_windows{};
   FreeLookWindow* m_freelook_window = nullptr;
 
   HotkeyScheduler* m_hotkey_scheduler;

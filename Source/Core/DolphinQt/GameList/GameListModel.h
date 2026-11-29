@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <QAbstractTableModel>
@@ -16,7 +17,11 @@
 #include "Core/TimePlayed.h"
 #include "Core/TitleDatabase.h"
 
+#include "DiscIO/Enums.h"
+
 #include "DolphinQt/GameList/GameTracker.h"
+
+#include "UICommon/GameListDiscGroups.h"
 
 namespace UICommon
 {
@@ -40,7 +45,11 @@ public:
   std::shared_ptr<const UICommon::GameFile> GetGameFile(int index) const;
   std::string GetNetPlayName(const UICommon::GameFile& game) const;
   bool ShouldDisplayGameListItem(int index) const;
+  bool IsDiscGroupRepresentative(int index) const;
+  const UICommon::GameListDiscGroups::Games& GetDiscChoices(const UICommon::GameFile& game) const;
   void SetSearchTerm(const QString& term);
+  void SetPlatformFilter(std::optional<DiscIO::Platform> platform);
+  void SetRegionFilter(std::optional<DiscIO::Region> region);
 
   // Using a custom sort role as it sometimes differs slightly from the default Qt::DisplayRole.
   static constexpr int SORT_ROLE = Qt::UserRole;
@@ -62,6 +71,7 @@ public:
     Compression,
     TimePlayed,
     Tags,
+    PrimeHackSupport,
     Count,
   };
 
@@ -85,20 +95,29 @@ public:
   void DeleteTag(const QString& name);
 
   void PurgeCache();
+  void ResetTimePlayed(const std::string& game_id);
+
+signals:
+  void DiscGroupsChanged();
 
 private:
   // Index in m_games, or -1 if it isn't found
   int FindGameIndex(const std::string& path) const;
 
   void OnEmulationStateChanged(Core::State state);
+  void RebuildDiscGroups(bool setting_changed = false);
 
   QStringList m_tag_list;
   QMap<QString, QVariant> m_game_tags;
 
   GameTracker m_tracker;
   QList<std::shared_ptr<const UICommon::GameFile>> m_games;
+  UICommon::GameListDiscGroups m_disc_groups;
+  bool m_collapse_multi_disc_games = false;
   Core::TitleDatabase m_title_database;
   TimePlayed m_timer;
   QString m_term;
+  std::optional<DiscIO::Platform> m_platform_filter;
+  std::optional<DiscIO::Region> m_region_filter;
   float m_scale = 1.0;
 };

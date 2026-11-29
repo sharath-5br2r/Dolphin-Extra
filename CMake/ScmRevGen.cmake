@@ -1,18 +1,53 @@
 cmake_minimum_required(VERSION 3.13)
 
+# version number
+set(DOLPHIN_VERSION_MAJOR "2609")
+set(DOLPHIN_VERSION_MINOR "0")
+set(DOLPHIN_VERSION_PATCH ${DOLPHIN_WC_REVISION})
+
 # for revision info
 if(GIT_FOUND)
   # defines DOLPHIN_WC_REVISION
   execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
       OUTPUT_VARIABLE DOLPHIN_WC_REVISION
       OUTPUT_STRIP_TRAILING_WHITESPACE)
-  # defines DOLPHIN_WC_DESCRIBE
-  execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} describe --always --long --dirty
-      OUTPUT_VARIABLE DOLPHIN_WC_DESCRIBE
+  # defines DOLPHIN_WC_SHORT_HASH (10 characters)
+  execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} rev-parse --short=10 HEAD
+      OUTPUT_VARIABLE DOLPHIN_WC_SHORT_HASH
       OUTPUT_STRIP_TRAILING_WHITESPACE)
+  # check dirty state
+  execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} status --porcelain
+      OUTPUT_VARIABLE DOLPHIN_WC_STATUS
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(DOLPHIN_WC_STATUS)
+    set(DOLPHIN_WC_DIRTY "-dirty")
+  else()
+    set(DOLPHIN_WC_DIRTY "")
+  endif()
 
-  # remove hash (and trailing "-0" if needed) from description
-  string(REGEX REPLACE "(-0)?-[^-]+((-dirty)?)$" "\\2" DOLPHIN_WC_DESCRIBE "${DOLPHIN_WC_DESCRIBE}")
+  # defines DOLPHIN_WC_DESCRIBE using latest 4-digit release tag + diverging commit count
+  if(NOT DOLPHIN_WC_DESCRIBE)
+    execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMAND ${GIT_EXECUTABLE} tag --list "[0-9][0-9][0-9][0-9]" --sort=-v:refname
+        OUTPUT_VARIABLE DOLPHIN_WC_TAGS
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(DOLPHIN_WC_TAGS)
+      string(REGEX REPLACE "\n.*" "" DOLPHIN_WC_LATEST_TAG "${DOLPHIN_WC_TAGS}")
+      execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+          COMMAND ${GIT_EXECUTABLE} rev-list --count "${DOLPHIN_WC_LATEST_TAG}..HEAD"
+          OUTPUT_VARIABLE DOLPHIN_WC_COMMITS_SINCE_TAG
+          OUTPUT_STRIP_TRAILING_WHITESPACE
+          ERROR_QUIET)
+    endif()
+    if(DOLPHIN_WC_LATEST_TAG AND NOT "${DOLPHIN_WC_COMMITS_SINCE_TAG}" STREQUAL "")
+      set(DOLPHIN_WC_DESCRIBE "${DOLPHIN_WC_LATEST_TAG}-${DOLPHIN_WC_COMMITS_SINCE_TAG}${DOLPHIN_WC_DIRTY}")
+    elseif(DOLPHIN_WC_SHORT_HASH)
+      set(DOLPHIN_WC_DESCRIBE "${DOLPHIN_VERSION_MAJOR}-${DOLPHIN_WC_SHORT_HASH}${DOLPHIN_WC_DIRTY}")
+    else()
+      set(DOLPHIN_WC_DESCRIBE "${DOLPHIN_VERSION_MAJOR}.${DOLPHIN_VERSION_MINOR}")
+    endif()
+  endif()
 
   # defines DOLPHIN_WC_BRANCH
   execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} COMMAND ${GIT_EXECUTABLE} rev-parse --abbrev-ref HEAD
@@ -31,11 +66,6 @@ if(GIT_FOUND)
 endif()
 
 string(TIMESTAMP DOLPHIN_WC_BUILD_DATE "%Y-%m-%d" UTC)
-
-# version number
-set(DOLPHIN_VERSION_MAJOR "2609")
-set(DOLPHIN_VERSION_MINOR "0")
-set(DOLPHIN_VERSION_PATCH ${DOLPHIN_WC_REVISION})
 
 # If Dolphin is not built from a Git repository, default the version info to
 # reasonable values.
@@ -71,5 +101,5 @@ if(APPLE)
 endif()
 
 if(LINUX)
-  configure_source_file("Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml")
+  configure_source_file("Distribution/flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml")
 endif()

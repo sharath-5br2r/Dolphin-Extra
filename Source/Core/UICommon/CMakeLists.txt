@@ -1,12 +1,22 @@
 add_library(uicommon
   AutoUpdate.cpp
   AutoUpdate.h
+  BigPicture/Controller.cpp
+  BigPicture/Controller.h
+  Settings/Catalog.cpp
+  Settings/ApplicationSettings.cpp
+  Settings/ApplicationSettings.inc
+  Settings/Catalog.h
+  Settings/ConfigLayerLogic.h
+  Settings/Service.cpp
+  Settings/Service.h
   CommandLineParse.cpp
   CommandLineParse.h
   DiscordPresence.cpp
   DiscordPresence.h
   GameFile.cpp
   GameFile.h
+  GameListDiscGroups.h
   GameFileCache.cpp
   GameFileCache.h
   NetPlayIndex.cpp
@@ -20,6 +30,11 @@ add_library(uicommon
   UICommon.cpp
   UICommon.h
 )
+
+# Parser exit statuses must unwind through the argument wrappers to the frontend.
+if(NOT MSVC)
+  set_source_files_properties(CommandLineParse.cpp PROPERTIES COMPILE_OPTIONS -fexceptions)
+endif()
 
 target_link_libraries(uicommon
 PUBLIC
