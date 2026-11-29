@@ -46,17 +46,17 @@ jobs:
           brew install ccache ninja gnu-sed libspng || (brew update && brew install ccache ninja gnu-sed libspng)
 
       - name: Install Qt (macOS)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: '6.9.*'
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
 
-      - uses: libsdl-org/setup-sdl@main
+      - uses: libsdl-org/setup-sdl@v1
         id: sdl
         with:
-          version: 2-latest
+          version: 3-latest
 
       - name: Download Prebuilt MoltenVK
         run: |
@@ -81,7 +81,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '>=1.22'
+          go-version: '>=1.24'
           check-latest: true
 
       - name: Generate CMake Files
@@ -140,16 +140,16 @@ jobs:
           brew install ccache ninja gnu-sed libspng || (brew update && brew install ccache ninja gnu-sed libspng)
 
       - name: Install Qt (macOS)
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: '6.9.*'
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
 
-      - uses: libsdl-org/setup-sdl@main
+      - uses: libsdl-org/setup-sdl@v1
         with:
-          version: 2-latest
+          version: 3-latest
 
       - name: Download Prebuilt MoltenVK
         run: |
@@ -163,7 +163,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '>=1.22'
+          go-version: '>=1.24'
           check-latest: true
 
       # Build the x86_64 bundle to get the full .app structure
