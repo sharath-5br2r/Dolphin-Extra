@@ -159,6 +159,30 @@ jobs:
         if: ${{ github.event.inputs.skip_sync != 'true' }}
         run: git submodule update --init --recursive
 
+      - name: Bump safe submodules and commit
+        if: ${{ github.event.inputs.skip_sync != 'true' }}
+        run: |
+          SKIP_LIST=""
+          if [ -f keep_submodules.txt ]; then
+            SKIP_LIST=$(sed 's/#.*//' keep_submodules.txt | awk '{print $1}' | grep -v '^$')
+          fi
+
+          for mod in $(git config --file .gitmodules --get-regexp path | awk '{print $2}'); do
+            if echo "$SKIP_LIST" | grep -qxF "$mod"; then
+              echo "Skipping pinned submodule: $mod"
+              continue
+            fi
+            echo "Updating $mod..."
+            git submodule update --remote --depth=1 "$mod" || echo "Warning: failed to update $mod"
+          done
+
+          if ! git diff --quiet; then
+            git add $(git diff --name-only)
+            git commit -m "🤖 ci: Bump safe submodules to latest remote HEAD"
+          else
+            echo "All safe submodules already up to date."
+          fi
+
       - name: Push master branch
         if: ${{ github.event.inputs.skip_sync != 'true' }}
         run: git push origin master --force
