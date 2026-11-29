@@ -818,20 +818,10 @@ if(USE_RCLONE)
         list(APPEND RCLONE_ENV_VARS GOARM=7)
       endif()
     elseif(WIN32)
-      find_program(RCLONE_CLANG_COMPILER NAMES clang clang.exe HINTS
-        "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin"
-        "C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Tools/Llvm/x64/bin"
-        "C:/Program Files/LLVM/bin"
-      )
       # On Windows, CGo cannot handle spaces in the CC path (e.g. C:/Program Files/LLVM/bin/clang.exe).
-      # Add clang's directory to PATH and use CC=clang.exe.
-      if(RCLONE_CLANG_COMPILER)
-        get_filename_component(RCLONE_CLANG_DIR "${RCLONE_CLANG_COMPILER}" DIRECTORY)
-        file(TO_NATIVE_PATH "${RCLONE_CLANG_DIR}" RCLONE_CLANG_DIR_NATIVE)
-        set(RCLONE_ENV_VARS ${CMAKE_COMMAND} -E env "PATH=${RCLONE_CLANG_DIR_NATIVE};$ENV{PATH}" CGO_ENABLED=1 CC=clang.exe)
-      else()
-        set(RCLONE_ENV_VARS ${CMAKE_COMMAND} -E env CGO_ENABLED=1 CC=clang.exe)
-      endif()
+      # The CI workflow adds the clang directory to PATH, so just use CC=clang.exe by name.
+      # Avoid PATH manipulation here: semicolons in $ENV{PATH} break CMake list parsing.
+      set(RCLONE_ENV_VARS ${CMAKE_COMMAND} -E env CGO_ENABLED=1 CC=clang.exe)
     else()
       find_program(RCLONE_CLANG_COMPILER NAMES clang clang.exe HINTS
         "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin"
