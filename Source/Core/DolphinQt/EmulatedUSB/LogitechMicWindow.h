@@ -3,14 +3,13 @@
 
 #pragma once
 
-#include <QVBoxLayout>
 #include <QWidget>
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
 
 class QCheckBox;
-class QComboBox;
+class QVBoxLayout;
 
 class LogitechMicWindow final : public QWidget
 {
@@ -24,8 +23,6 @@ private:
   void CreateMicrophoneConfigurationGroup(QVBoxLayout* main_layout);
 
   void OnEmulationStateChanged(Core::State state);
-  void OnInputDeviceChange(std::size_t index);
 
   std::array<QCheckBox*, Config::EMULATED_LOGITECH_MIC_COUNT> m_mic_enabled_checkboxes;
-  std::array<QComboBox*, 4> m_mic_device_comboboxes;
 };

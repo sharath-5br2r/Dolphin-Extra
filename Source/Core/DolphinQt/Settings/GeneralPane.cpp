@@ -3,7 +3,9 @@
 
 #include "DolphinQt/Settings/GeneralPane.h"
 
+#include <array>
 #include <memory>
+#include <span>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,6 +19,8 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/System.h"
+
+#include "DiscIO/Enums.h"
 
 #include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
@@ -40,11 +44,6 @@ constexpr const char* AUTO_UPDATE_DISABLE_STRING = "";
 // releases the value of this string remains "beta".
 constexpr const char* AUTO_UPDATE_RELEASE_STRING = "beta";
 constexpr const char* AUTO_UPDATE_DEV_STRING = "dev";
-
-constexpr int FALLBACK_REGION_NTSCJ_INDEX = 0;
-constexpr int FALLBACK_REGION_NTSCU_INDEX = 1;
-constexpr int FALLBACK_REGION_PAL_INDEX = 2;
-constexpr int FALLBACK_REGION_NTSCK_INDEX = 3;
 
 GeneralPane::GeneralPane(QWidget* parent)
     : QWidget(parent), m_ui(std::make_unique<Ui::GeneralPane>())
@@ -80,6 +79,13 @@ void GeneralPane::BindSettings()
   ConfigWidget::Bind(m_ui->loadGameIntoMemoryCheckBox, Config::MAIN_LOAD_GAME_INTO_MEMORY);
   ConfigWidget::Bind(m_ui->overrideRegionSettingsCheckBox, Config::MAIN_OVERRIDE_REGION_SETTINGS);
   ConfigWidget::Bind(m_ui->autoDiscChangeCheckBox, Config::MAIN_AUTO_DISC_CHANGE);
+#ifdef USE_DISCORD_PRESENCE
+  ConfigWidget::Bind(m_ui->discordPresenceCheckBox, Config::MAIN_USE_DISCORD_PRESENCE);
+#endif
+  constexpr std::array fallback_regions{DiscIO::Region::NTSC_J, DiscIO::Region::NTSC_U,
+                                        DiscIO::Region::PAL, DiscIO::Region::NTSC_K};
+  ConfigWidget::BindMapped(m_ui->fallbackRegionComboBox, Config::MAIN_FALLBACK_REGION,
+                           std::span<const DiscIO::Region>{fallback_regions});
 }
 
 void GeneralPane::PopulateSpeedLimit()
@@ -113,7 +119,7 @@ void GeneralPane::ConnectLayout()
   connect(m_ui->cheatsCheckBox, &QCheckBox::toggled, &Settings::Instance(),
           &Settings::EnableCheatsChanged);
 #ifdef USE_DISCORD_PRESENCE
-  connect(m_ui->discordPresenceCheckBox, &QCheckBox::toggled, this, &GeneralPane::OnSaveConfig);
+  connect(m_ui->discordPresenceCheckBox, &QCheckBox::toggled, this, &Discord::SetDiscordPresence);
 #endif
 
   if (AutoUpdateChecker::SystemSupportsAutoUpdates())
@@ -128,10 +134,6 @@ void GeneralPane::ConnectLayout()
     Config::SetBaseOrCurrent(Config::MAIN_EMULATION_SPEED,
                              m_ui->speedLimitComboBox->currentIndex() * 0.1f);
   });
-
-  connect(m_ui->fallbackRegionComboBox, &QComboBox::currentIndexChanged, this,
-          &GeneralPane::OnSaveConfig);
-  connect(&Settings::Instance(), &Settings::FallbackRegionChanged, this, &GeneralPane::LoadConfig);
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
   connect(&Settings::Instance(), &Settings::AnalyticsToggled, this, &GeneralPane::LoadConfig);
@@ -163,25 +165,9 @@ void GeneralPane::LoadConfig()
   SignalBlocking(m_ui->analyticsCheckBox)->setChecked(Settings::Instance().IsAnalyticsEnabled());
 #endif
 
-#ifdef USE_DISCORD_PRESENCE
-  SignalBlocking(m_ui->discordPresenceCheckBox)
-      ->setChecked(Config::Get(Config::MAIN_USE_DISCORD_PRESENCE));
-#endif
   int selection = qRound(Config::Get(Config::MAIN_EMULATION_SPEED) * 10);
   if (selection < m_ui->speedLimitComboBox->count())
     SignalBlocking(m_ui->speedLimitComboBox)->setCurrentIndex(selection);
-
-  const auto fallback = Settings::Instance().GetFallbackRegion();
-  if (fallback == DiscIO::Region::NTSC_J)
-    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCJ_INDEX);
-  else if (fallback == DiscIO::Region::NTSC_U)
-    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCU_INDEX);
-  else if (fallback == DiscIO::Region::PAL)
-    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_PAL_INDEX);
-  else if (fallback == DiscIO::Region::NTSC_K)
-    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCK_INDEX);
-  else
-    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCJ_INDEX);
 }
 
 static QString UpdateTrackFromIndex(int index)
@@ -204,31 +190,6 @@ static QString UpdateTrackFromIndex(int index)
   return value;
 }
 
-static DiscIO::Region UpdateFallbackRegionFromIndex(int index)
-{
-  DiscIO::Region value = DiscIO::Region::Unknown;
-
-  switch (index)
-  {
-  case FALLBACK_REGION_NTSCJ_INDEX:
-    value = DiscIO::Region::NTSC_J;
-    break;
-  case FALLBACK_REGION_NTSCU_INDEX:
-    value = DiscIO::Region::NTSC_U;
-    break;
-  case FALLBACK_REGION_PAL_INDEX:
-    value = DiscIO::Region::PAL;
-    break;
-  case FALLBACK_REGION_NTSCK_INDEX:
-    value = DiscIO::Region::NTSC_K;
-    break;
-  default:
-    value = DiscIO::Region::NTSC_J;
-  }
-
-  return value;
-}
-
 void GeneralPane::OnSaveConfig()
 {
   Config::ConfigChangeCallbackGuard config_guard;
@@ -239,16 +200,10 @@ void GeneralPane::OnSaveConfig()
         UpdateTrackFromIndex(m_ui->autoUpdateComboBox->currentIndex()));
   }
 
-#ifdef USE_DISCORD_PRESENCE
-  Discord::SetDiscordPresenceEnabled(m_ui->discordPresenceCheckBox->isChecked());
-#endif
-
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
   Settings::Instance().SetAnalyticsEnabled(m_ui->analyticsCheckBox->isChecked());
   DolphinAnalytics::Instance().ReloadConfig();
 #endif
-  Settings::Instance().SetFallbackRegion(
-      UpdateFallbackRegionFromIndex(m_ui->fallbackRegionComboBox->currentIndex()));
 }
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS

@@ -50,3 +50,5 @@ CMakeLists.txt.user
 .cache/clangd
 # Ignore CMake user presets
 CMakeUserPresets.json
+# Ignore FetchContent source directory
+.FetchContent/

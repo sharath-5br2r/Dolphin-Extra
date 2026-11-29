@@ -4,14 +4,18 @@
 #pragma once
 
 #include <optional>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include <QObject>
 #include <QPointer>
+#include <QString>
 
 #include "Common/Config/ConfigInfo.h"
 #include "DolphinQt/Config/Binder/ConfigBindingLogic.h"
 
+class QComboBox;
 class QEvent;
 class QWidget;
 
@@ -49,6 +53,9 @@ public:
   // `follower`'s font is set alongside this binding's whenever the override state is re-applied.
   // Used by MirrorFont so a label goes bold beside the control it names.
   void AddFontMirror(QWidget* follower);
+
+  friend void SetStringChoiceOptions(QComboBox* widget,
+                                     std::span<const std::pair<QString, QString>> options);
 
 protected:
   QWidget* GetWidget() const;

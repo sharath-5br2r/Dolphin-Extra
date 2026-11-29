@@ -120,7 +120,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix gettext)" \
             -DUSE_SYSTEM_LIBS=OFF -DUSE_BUNDLED_MOLTENVK=OFF -DMOLTENVK_DYLIB="$MOLTENVK_DYLIB" \
-            -DPOSTPROCESS_BUNDLE=ON -DENABLE_TESTS=OFF
+            -DPOSTPROCESS_BUNDLE=ON -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF
 
       - name: Build
         run: cmake --build build --target build_final_bundle

@@ -656,6 +656,21 @@ void BindStringChoice(QComboBox* widget, const Config::Info<std::string>& settin
   RecordSetting(setting.GetLocation(), SettingKind::Choice, layer, widget);
 }
 
+void SetStringChoiceOptions(QComboBox* widget, std::span<const std::pair<QString, QString>> options)
+{
+  ConfigBinding* const binding = FindBinding(widget);
+  DEBUG_ASSERT(binding != nullptr);
+  if (binding == nullptr)
+    return;
+
+  const QSignalBlocker blocker{widget};
+  widget->clear();
+  for (const auto& [text, value] : options)
+    widget->addItem(text, value);
+  detail::PrepareLayeredCombo(widget, binding->GetLayer());
+  binding->RefreshFromConfig();
+}
+
 void BindMapped(QSlider* widget, const Config::Info<int>& setting, std::span<const int> tick_values,
                 Config::Layer* layer)
 {

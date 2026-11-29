@@ -5,6 +5,8 @@
 
 #include "DolphinQt/Config/Mapping/MappingWidget.h"
 
+class QVBoxLayout;
+
 class GCMicrophone final : public MappingWidget
 {
   Q_OBJECT
@@ -17,4 +19,6 @@ private:
   void LoadSettings() override;
   void SaveSettings() override;
   void CreateMainLayout();
+
+  QVBoxLayout* m_main_layout;
 };

@@ -69,6 +69,10 @@ void BindStringChoice(QComboBox* widget, const Config::Info<std::string>& settin
 void BindStringChoice(QComboBox* widget, const Config::Info<std::string>& setting,
                       std::span<const std::pair<QString, QString>> options,
                       Config::Layer* layer = nullptr);
+// Replaces the options on a combo box previously bound with BindStringChoice and re-syncs its
+// selection from config without writing back.
+void SetStringChoiceOptions(QComboBox* widget,
+                            std::span<const std::pair<QString, QString>> options);
 
 // Slider position i means tick_values[i]. The .ui must author minimum 0, maximum one less than the
 // tick count, pageStep 1 and a tick position; the binding asserts the range and never changes it.

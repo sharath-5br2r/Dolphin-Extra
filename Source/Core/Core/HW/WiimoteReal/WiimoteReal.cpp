@@ -7,8 +7,6 @@
 #include <mutex>
 #include <unordered_set>
 
-#include <SFML/Network/UdpSocket.hpp>
-
 #include "Common/CommonTypes.h"
 #include "Common/Config/Config.h"
 #include "Common/Swap.h"
@@ -145,16 +143,8 @@ void AddWiimoteToPool(std::unique_ptr<Wiimote> wiimote)
   s_wiimote_pool.emplace_back(WiimotePoolEntry{std::move(wiimote)});
 }
 
-Wiimote::Wiimote()
-{
-  m_config_changed_callback_id = Config::AddConfigChangedCallback([this] { RefreshConfig(); });
-  RefreshConfig();
-}
-
-Wiimote::~Wiimote()
-{
-  Config::RemoveConfigChangedCallback(m_config_changed_callback_id);
-}
+Wiimote::Wiimote() = default;
+Wiimote::~Wiimote() = default;
 
 void Wiimote::Shutdown()
 {
@@ -270,7 +260,8 @@ void Wiimote::InterruptDataOutput(const u8* data, const u32 size)
       leds_rpt.leds = 0xf;
     }
   }
-  else if (rpt[1] == u8(OutputReportID::SpeakerData) && !m_speaker_enabled_in_dolphin_config)
+  else if (rpt[1] == u8(OutputReportID::SpeakerData) &&
+           !Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER))
   {
     rpt.resize(3);
     // Translate undesired speaker data reports into rumble reports.
@@ -290,13 +281,6 @@ bool Wiimote::Read()
   // Drop the report if not connected.
   if (m_is_linked && result > 0)
   {
-    if (m_balance_board_dump_port > 0 && m_index == WIIMOTE_BALANCE_BOARD)
-    {
-      static sf::UdpSocket Socket;
-      (void)Socket.send(rpt.data(), rpt.size(), sf::IpAddress::LocalHost,
-                        m_balance_board_dump_port);
-    }
-
     // Add it to queue
     rpt.resize(result);
     m_read_reports.Push(std::move(rpt));
@@ -308,13 +292,6 @@ bool Wiimote::Read()
 bool Wiimote::Write(const TimedReport& timed_report)
 {
   auto const& rpt = timed_report.report;
-
-  if (m_balance_board_dump_port > 0 && m_index == WIIMOTE_BALANCE_BOARD)
-  {
-    static sf::UdpSocket Socket;
-    (void)Socket.send((char*)rpt.data(), rpt.size(), sf::IpAddress::LocalHost,
-                      m_balance_board_dump_port);
-  }
 
   // Write the report at the proper time, mainly for speaker data, not that it will help much.
   std::this_thread::sleep_until(timed_report.time);
@@ -858,12 +835,6 @@ void Wiimote::WriteThreadFunc()
 
   NOTICE_LOG_FMT(WIIMOTE, "Disconnecting Wiimote {}.", m_index + 1);
   DisconnectInternal();
-}
-
-void Wiimote::RefreshConfig()
-{
-  m_speaker_enabled_in_dolphin_config = Config::Get(Config::MAIN_WIIMOTE_ENABLE_SPEAKER);
-  m_balance_board_dump_port = Config::Get(Config::MAIN_BB_DUMP_PORT);
 }
 
 int Wiimote::GetIndex() const
