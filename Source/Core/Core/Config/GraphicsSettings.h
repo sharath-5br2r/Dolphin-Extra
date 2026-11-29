@@ -32,6 +32,7 @@ extern const Info<int> GFX_ADAPTER;
 
 extern const Info<bool> GFX_WIDESCREEN_HACK;
 extern const Info<AspectMode> GFX_ASPECT_RATIO;
+extern const Info<bool> GFX_INTEGER_SCALING;
 extern const Info<int> GFX_CUSTOM_ASPECT_RATIO_WIDTH;
 extern const Info<int> GFX_CUSTOM_ASPECT_RATIO_HEIGHT;
 extern const Info<AspectMode> GFX_SUGGESTED_ASPECT_RATIO;
@@ -195,9 +196,35 @@ extern const Info<bool> GFX_PERF_QUERIES_ENABLE;
 // Android custom GPU drivers
 
 extern const Info<std::string> GFX_DRIVER_LIB_NAME;
+extern const Info<std::string> GFX_DRIVER_PACKAGE;
+
+// librashader post-processing
+
+extern const Info<bool> GFX_LIBRASHADER_DYNAMIC_RENDERING;
+extern const Info<bool> GFX_LIBRASHADER_DUMP_CHAIN_IMAGES;
+extern const Info<u32> GFX_LIBRASHADER_DUMP_CHAIN_DELAY_FRAMES;
 
 // Vertex loader
-
 extern const Info<VertexLoaderType> GFX_VERTEX_LOADER_TYPE;
+
+// Graphics.PrimeHack
+extern const Info<bool> AUTO_EFB;
+extern const Info<bool> LOCKCAMERA_IN_PUZZLES;
+extern const Info<bool> DISABLE_BLOOM;
+extern const Info<bool> REDUCE_BLOOM;
+extern const Info<int> BLOOM_INTENSITY;
+extern const Info<bool> FOV_ENABLE;
+extern const Info<int> FOV;
+extern const Info<bool> TOGGLE_ARM_REPOSITION;
+extern const Info<bool> TOGGLE_CULLING;
+extern const Info<bool> ENABLE_SECONDARY_GUNFX;
+extern const Info<bool> GC_SHOW_CROSSHAIR;
+extern const Info<int> GC_CROSSHAIR_COLOR_RGBA;
+extern const Info<bool> AUTO_FOG_TOGGLE_MP3;
+
+extern const Info<int> ARMPOSITION_MODE;
+extern const Info<int> ARMPOSITION_UPDOWN;
+extern const Info<int> ARMPOSITION_LEFTRIGHT;
+extern const Info<int> ARMPOSITION_FORWARDBACK;
 
 }  // namespace Config

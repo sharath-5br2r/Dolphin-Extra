@@ -4,9 +4,12 @@
 #pragma once
 
 #ifdef _WIN32
-#include <iphlpapi.h>
+// windows.h must come first so that dependent headers (iphlpapi, winsock2) can
+// find the base Windows type definitions (ULONG, DWORD, GUID, etc.).
+#include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 
 typedef pollfd pollfd_t;
 

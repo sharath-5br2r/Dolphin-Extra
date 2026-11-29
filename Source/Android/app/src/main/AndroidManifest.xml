@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA"/>
@@ -112,7 +113,8 @@
 
         <activity
             android:name=".activities.AppLinkActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.Dolphin.Main">
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -141,6 +143,11 @@
 
         <activity
             android:name=".features.netplay.ui.NetplayActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Dolphin.Main" />
+
+        <activity
+            android:name=".features.settings.ui.shaderparameters.ShaderParametersActivity"
             android:exported="false"
             android:theme="@style/Theme.Dolphin.Main" />
 

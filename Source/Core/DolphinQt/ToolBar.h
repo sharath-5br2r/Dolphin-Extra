@@ -3,23 +3,28 @@
 
 #pragma once
 
-#include <QToolBar>
+#include <QObject>
 
 class QAction;
+class QToolBar;
 
 namespace Core
 {
 enum class State;
 }
 
-class ToolBar final : public QToolBar
+namespace Ui
+{
+class MainWindow;
+}
+
+class ToolBar final : public QObject
 {
   Q_OBJECT
 
 public:
-  explicit ToolBar(QWidget* parent = nullptr);
+  explicit ToolBar(Ui::MainWindow& ui, QObject* parent = nullptr);
 
-  void closeEvent(QCloseEvent*) override;
 signals:
   void OpenPressed();
   void RefreshPressed();
@@ -28,10 +33,13 @@ signals:
   void StopPressed();
   void FullScreenPressed();
   void ScreenShotPressed();
+  void NetPlaySetupDialogPressed();
 
   void SettingsPressed();
   void ControllersPressed();
   void GraphicsPressed();
+  void InstallUpdateManuallyPressed();
+  void CloudSavesPressed();
 
   void StepPressed();
   void StepOverPressed();
@@ -44,10 +52,11 @@ private:
   void OnEmulationStateChanged(Core::State state);
   void OnDebugModeToggled(bool enabled);
 
-  void MakeActions();
+  void ConnectActions();
   void UpdateIcons();
   void UpdatePausePlayButtonState(bool playing_state);
 
+  QToolBar* m_toolbar;
   QAction* m_open_action;
   QAction* m_refresh_action;
   QAction* m_pause_play_action;
@@ -57,6 +66,9 @@ private:
   QAction* m_config_action;
   QAction* m_controllers_action;
   QAction* m_graphics_action;
+  QAction* m_netplay_setup_action;
+  QAction* m_updater_action;
+  QAction* m_cloud_saves_action;
 
   QAction* m_step_action;
   QAction* m_step_over_action;
