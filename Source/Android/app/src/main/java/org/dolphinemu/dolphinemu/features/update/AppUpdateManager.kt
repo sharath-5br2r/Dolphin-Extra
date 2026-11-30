@@ -20,6 +20,7 @@ import org.dolphinemu.dolphinemu.DolphinApplication
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 enum class UpdateFailure { Download, NotThisApp, Installer }
 
@@ -127,12 +128,32 @@ class AppUpdateManager(
         val file = File(apkFolder, "update-$mine.apk")
         _state.value = UpdateState.Downloading(release, 0L, release.apkSize)
 
+        val latestDone = AtomicLong(0L)
+        val latestTotal = AtomicLong(release.apkSize)
+        val progressScheduled = AtomicBoolean(false)
+
         scope.launch {
             val result = try {
                 withContext(io) {
                     source.download(release, file) { done, total ->
-                        if (mine == attempt && !cancel.get()) {
-                            _state.value = UpdateState.Downloading(release, done, total)
+                        if (!cancel.get()) {
+                            latestDone.set(done)
+                            latestTotal.set(total)
+                            if (progressScheduled.compareAndSet(false, true)) {
+                                scope.launch {
+                                    progressScheduled.set(false)
+                                    if (mine == attempt &&
+                                        !cancel.get() &&
+                                        _state.value is UpdateState.Downloading
+                                    ) {
+                                        _state.value = UpdateState.Downloading(
+                                            release,
+                                            latestDone.get(),
+                                            latestTotal.get()
+                                        )
+                                    }
+                                }
+                            }
                         }
                         !cancel.get()
                     }

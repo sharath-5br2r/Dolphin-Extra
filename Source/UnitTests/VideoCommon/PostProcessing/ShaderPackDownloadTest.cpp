@@ -362,3 +362,69 @@ TEST(ShaderPackDownload, LocalInstallUpdateUninstallAndLegacyProfileCleanup)
   ASSERT_TRUE(UninstallShaderPack(shaders, "retrocrisis", &err)) << err;
   EXPECT_FALSE(File::Exists(shaders + "/RetroCrisis"));
 }
+
+TEST(ShaderPackDownload, CancelledOrZeroFileUpdateInvalidatesPreviousMarker)
+{
+  const std::string dir = File::CreateTempDir();
+  ASSERT_FALSE(dir.empty());
+  Common::ScopeGuard cleanup([&] { File::DeleteDirRecursively(dir); });
+  const std::string shaders = dir + "/Shaders";
+
+  const ShaderPackSource* libretro = FindShaderPackSource("libretro");
+  ASSERT_NE(libretro, nullptr);
+
+  // Install libretro v1 cleanly so it satisfies RetroCrisis's dependency.
+  const std::string zip_v1 = dir + "/libretro-v1.zip";
+  WriteZip(zip_v1, {
+                       {"slang-shaders-master/crt/crt-geom.slangp", "shaders = 0\n"},
+                       {"slang-shaders-master/crt/shaders/crt-geom.slang", "// v1\n"},
+                   });
+  const auto res1 = InstallShaderPackFromLocalZip(*libretro, zip_v1, shaders, "sha-v1",
+                                                  "https://github.com/libretro-v1.zip");
+  ASSERT_TRUE(res1.success) << res1.message;
+  ASSERT_TRUE(ReadShaderPackMarker(shaders, "libretro").has_value());
+  const std::vector<std::string> rc_only{"retrocrisis"};
+  EXPECT_EQ(ExpandShaderPackDependencies(shaders, rc_only),
+            std::vector<std::string>({"retrocrisis"}));
+
+  // Cancel on the very first extraction progress callback (after old files are deleted,
+  // before any new file is written).
+  const std::string zip_v2 = dir + "/libretro-v2.zip";
+  WriteZip(zip_v2, {
+                       {"slang-shaders-master/crt/crt-geom.slangp", "shaders = 0\n"},
+                   });
+  ShaderPackCallbacks cancel_cb;
+  cancel_cb.on_progress = [](int, int) {};
+  cancel_cb.is_cancelled = [] { return true; };
+
+  const auto res_cancel = InstallShaderPackFromLocalZip(
+      *libretro, zip_v2, shaders, "sha-v2", "https://github.com/libretro-v2.zip", &cancel_cb);
+  EXPECT_FALSE(res_cancel.success);
+  EXPECT_TRUE(res_cancel.cancelled);
+  EXPECT_FALSE(File::Exists(shaders + "/crt/crt-geom.slangp"));
+  EXPECT_FALSE(ReadShaderPackMarker(shaders, "libretro").has_value());
+  EXPECT_EQ(ExpandShaderPackDependencies(shaders, rc_only),
+            (std::vector<std::string>{"libretro", "retrocrisis"}));
+
+  // Re-install v1, then fail an update with a valid zip whose entries don't match the subpath
+  // (zero files written). The old marker must also be invalidated.
+  const ShaderPackSource* satpixie = FindShaderPackSource("satpixie");
+  ASSERT_NE(satpixie, nullptr);
+  const std::string sp_v1 = dir + "/satpixie-v1.zip";
+  WriteZip(sp_v1, {
+                      {"satpixie-crt-shader/RetroArch/shaders/shaders_slang/crt/a.slangp",
+                       "shaders = 0\n"},
+                  });
+  const auto sp_res1 =
+      InstallShaderPackFromLocalZip(*satpixie, sp_v1, shaders, "v1", "https://github.com/sp-v1.zip");
+  ASSERT_TRUE(sp_res1.success) << sp_res1.message;
+  ASSERT_TRUE(ReadShaderPackMarker(shaders, "satpixie").has_value());
+
+  const std::string sp_empty_match = dir + "/satpixie-nomatch.zip";
+  WriteZip(sp_empty_match, {{"satpixie-crt-shader/README.md", "no shaders here\n"}});
+  const auto res_nomatch = InstallShaderPackFromLocalZip(
+      *satpixie, sp_empty_match, shaders, "v2", "https://github.com/sp-v2.zip");
+  EXPECT_FALSE(res_nomatch.success);
+  EXPECT_FALSE(File::Exists(shaders + "/shaders_slang/crt/a.slangp"));
+  EXPECT_FALSE(ReadShaderPackMarker(shaders, "satpixie").has_value());
+}

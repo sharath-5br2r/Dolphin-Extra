@@ -403,13 +403,35 @@ ShaderPackInstallResult InstallShaderPackFromLocalZip(const ShaderPackSource& so
       previous.has_value())
   {
     NotifyStatus(callbacks, fmt::format("Removing previous {}...", source.display_name));
+    std::vector<std::string> remaining_files;
     for (const std::string& rel : previous->files)
     {
       const std::string path = root + "/" + rel;
       if (File::Exists(path) && !File::Delete(path))
+      {
         WARN_LOG_FMT(VIDEO, "ShaderPacks: failed to delete '{}'.", path);
+        remaining_files.push_back(rel);
+      }
     }
     PruneEmptyDirectories(install_dir);
+
+    // Invalidate the previous marker immediately once its tracked files have been removed so
+    // an aborted or failed extraction that writes zero files never leaves a stale installed
+    // marker behind.
+    if (remaining_files.empty())
+    {
+      if (!RemoveShaderPackMarker(root, source.id))
+        WARN_LOG_FMT(VIDEO, "ShaderPacks: failed to remove previous marker for '{}'.", source.id);
+    }
+    else
+    {
+      InstalledShaderPack incomplete = *previous;
+      incomplete.version.clear();
+      incomplete.files = std::move(remaining_files);
+      std::string marker_error;
+      if (!WriteShaderPackMarker(root, incomplete, &marker_error))
+        WARN_LOG_FMT(VIDEO, "ShaderPacks: {}", marker_error);
+    }
   }
 
   // Desktop full-pack installs include all RetroCrisis profiles; remove any legacy profile
