@@ -53,6 +53,12 @@ const std::string& GetScmDescStr()
   return scm_desc_str;
 }
 
+const std::string& GetScmTagStr()
+{
+  static const std::string scm_tag_str = SCM_TAG_STR;
+  return scm_tag_str;
+}
+
 const std::string& GetScmBranchStr()
 {
   static const std::string scm_branch_str = SCM_BRANCH_STR;
@@ -75,6 +81,17 @@ const std::string& GetScmUpdateTrackStr()
 {
   static const std::string scm_update_track_str = SCM_UPDATE_TRACK_STR;
   return scm_update_track_str;
+}
+
+const std::string& GetUpdateRepoStr()
+{
+  static const std::string update_repo_str = SCM_UPDATE_REPO_STR;
+  return update_repo_str;
+}
+
+bool IsReleaseBuild()
+{
+  return SCM_RELEASE_BUILD != 0;
 }
 
 const std::string& GetNetplayDolphinVer()

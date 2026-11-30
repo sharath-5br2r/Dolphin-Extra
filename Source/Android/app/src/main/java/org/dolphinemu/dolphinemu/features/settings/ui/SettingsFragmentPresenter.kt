@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.collection.ArraySet
 import kotlinx.coroutines.CoroutineScope
@@ -20,12 +21,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.dolphinemu.dolphinemu.BuildConfig
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.UserDataActivity
 import org.dolphinemu.dolphinemu.features.input.model.ControlGroupEnabledSetting
 import org.dolphinemu.dolphinemu.features.memcardsync.MemcardSync
 import org.dolphinemu.dolphinemu.features.memcardsync.MemcardSyncSettings
+import org.dolphinemu.dolphinemu.features.update.AppUpdateManager
+import org.dolphinemu.dolphinemu.features.update.CheckResult
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingDoubleSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingIntSetting
@@ -731,6 +735,65 @@ class SettingsFragmentPresenter(
                 R.string.use_black_backgrounds_description
             )
         )
+
+        if (BuildConfig.CAN_SELF_UPDATE && TextUtils.isEmpty(gameId)) {
+            val updateManager = AppUpdateManager.getInstance(context)
+            val autoUpdateSetting = object : AbstractBooleanSetting {
+                override val isOverridden: Boolean = false
+                override val isRuntimeEditable: Boolean = true
+                override fun delete(settings: Settings): Boolean {
+                    updateManager.prefs.setAutoCheckEnabled(true)
+                    return true
+                }
+
+                override val boolean: Boolean
+                    get() = updateManager.prefs.isAutoCheckEnabled()
+
+                override fun setBoolean(settings: Settings, newValue: Boolean) {
+                    updateManager.prefs.setAutoCheckEnabled(newValue)
+                }
+            }
+            sl.add(HeaderSetting(context, R.string.app_updates_header, 0))
+            sl.add(
+                SwitchSetting(
+                    context,
+                    autoUpdateSetting,
+                    R.string.app_updates_check_at_startup,
+                    R.string.app_updates_check_at_startup_description
+                )
+            )
+            sl.add(
+                RunRunnable(
+                    context,
+                    R.string.app_updates_check_now,
+                    R.string.app_updates_check_now_description,
+                    0,
+                    0,
+                    false
+                ) {
+                    val appContext = context.applicationContext
+                    Toast.makeText(appContext, R.string.app_updates_checking, Toast.LENGTH_SHORT)
+                        .show()
+                    updateManager.checkNow { result ->
+                        val msg = when (result) {
+                            is CheckResult.Newer -> appContext.getString(
+                                R.string.app_updates_found,
+                                result.release.tagName
+                            )
+                            CheckResult.UpToDate ->
+                                appContext.getString(R.string.app_updates_up_to_date)
+                            CheckResult.NoAndroidBuild ->
+                                appContext.getString(R.string.app_updates_no_apk)
+                            CheckResult.NoRelease,
+                            CheckResult.Unreachable,
+                            is CheckResult.Unreadable ->
+                                appContext.getString(R.string.app_updates_unreachable)
+                        }
+                        Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            )
+        }
     }
 
     private fun addAudioSettings(sl: ArrayList<SettingsItem>) {

@@ -36,14 +36,9 @@
 
 constexpr int AUTO_UPDATE_DISABLE_INDEX = 0;
 constexpr int AUTO_UPDATE_RELEASE_INDEX = 1;
-constexpr int AUTO_UPDATE_DEV_INDEX = 2;
 
 constexpr const char* AUTO_UPDATE_DISABLE_STRING = "";
-// Before the official switch to the rolling release cycle in 2407, de facto releases were called
-// beta builds. To maintain backward compatibility and let users update from those builds to current
-// releases the value of this string remains "beta".
-constexpr const char* AUTO_UPDATE_RELEASE_STRING = "beta";
-constexpr const char* AUTO_UPDATE_DEV_STRING = "dev";
+constexpr const char* AUTO_UPDATE_RELEASE_STRING = "releases";
 
 GeneralPane::GeneralPane(QWidget* parent)
     : QWidget(parent), m_ui(std::make_unique<Ui::GeneralPane>())
@@ -149,14 +144,11 @@ void GeneralPane::LoadConfig()
 
   if (AutoUpdateChecker::SystemSupportsAutoUpdates())
   {
-    const auto track = Settings::Instance().GetAutoUpdateTrack().toStdString();
+    const auto track = AutoUpdateChecker::NormalizeUpdateTrack(
+        Settings::Instance().GetAutoUpdateTrack().toStdString());
 
-    // If the track doesn't match any known value, set to "beta" which is the
-    // default config value on Dolphin release builds.
-    if (track == AUTO_UPDATE_DISABLE_STRING)
+    if (track.empty())
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_DISABLE_INDEX);
-    else if (track == AUTO_UPDATE_DEV_STRING)
-      SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_DEV_INDEX);
     else
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_INDEX);
   }
@@ -181,9 +173,6 @@ static QString UpdateTrackFromIndex(int index)
     break;
   case AUTO_UPDATE_RELEASE_INDEX:
     value = QString::fromStdString(AUTO_UPDATE_RELEASE_STRING);
-    break;
-  case AUTO_UPDATE_DEV_INDEX:
-    value = QString::fromStdString(AUTO_UPDATE_DEV_STRING);
     break;
   }
 
@@ -259,24 +248,12 @@ void GeneralPane::AddDescriptions()
                  "<br><br><dolphin_emphasis>If unsure, leave this checked.</dolphin_emphasis>");
 #endif
   static constexpr char TR_UPDATE_TRACK_DESCRIPTION[] = QT_TR_NOOP(
-      "Selects which update track Dolphin uses when checking for updates at startup. If a new "
-      "update is available, Dolphin will show a list of changes made since your current version "
-      "and ask you if you want to update."
-      "<br><br>The Dev track has the latest version of Dolphin which often updates multiple times "
-      "per day. Select this track if you want the newest features and fixes."
-      "<br><br>The Releases track has an update every few months. Some reasons you might prefer to "
-      "use this track:"
-      "<br>- You prefer using versions that have had additional testing."
-      "<br>- NetPlay requires players to have the same Dolphin version, and the latest Release "
-      "version will have the most players to match with."
-      "<br>- You frequently use Dolphin's savestate system, which doesn't guarantee backward "
-      "compatibility of savestates between Dolphin versions. If this applies to you, make sure you "
-      "make an in-game save before updating (i.e. save your game in the same way you would on a "
-      "physical GameCube or Wii), then load the in-game save after updating Dolphin and before "
-      "making any new savestates."
-      "<br><br>Selecting \"Don't Update\" will prevent Dolphin from automatically checking for "
-      "updates."
-      "<br><br><dolphin_emphasis>If unsure, select Releases.</dolphin_emphasis>");
+      "Controls whether Dolphin checks GitHub Releases for newer fork versions at startup. "
+      "If an update is available, Dolphin shows the release notes and lets you download and "
+      "install it or skip that version."
+      "<br><br>Selecting \"Don't Update\" disables automatic startup checks (you can still check "
+      "manually from Help &gt; Check for Updates...)."
+      "<br><br><dolphin_emphasis>If unsure, select Releases (GitHub).</dolphin_emphasis>");
   static constexpr char TR_FALLBACK_REGION_DESCRIPTION[] =
       QT_TR_NOOP("Sets the region used for titles whose region cannot be determined automatically."
                  "<br><br>This setting cannot be changed while emulation is active.");

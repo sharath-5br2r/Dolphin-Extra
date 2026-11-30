@@ -655,11 +655,13 @@ void MenuBar::AddOptionsMenu()
 void MenuBar::InstallUpdateManually()
 {
   const std::string autoupdate_track = Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK);
-  const std::string manual_track = autoupdate_track.empty() ? "dev" : autoupdate_track;
+  const std::string manual_track = autoupdate_track.empty() ? "releases" : autoupdate_track;
   auto* const updater = new Updater(m_menu_bar->parentWidget(), manual_track,
-                                    Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));
+                                    Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE),
+                                    Config::Get(Config::MAIN_AUTOUPDATE_SKIPPED_VERSION),
+                                    AutoUpdateChecker::CheckType::Manual);
 
-  updater->CheckForUpdate();
+  updater->start();
 }
 
 void MenuBar::AddHelpMenu()

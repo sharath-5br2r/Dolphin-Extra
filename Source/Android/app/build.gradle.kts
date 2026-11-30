@@ -80,6 +80,11 @@ android {
 
         buildConfigField("String", "GIT_HASH", "\"${getGitHash()}\"")
         buildConfigField("String", "BRANCH", "\"${getBranch()}\"")
+        buildConfigField(
+            "String",
+            "UPDATE_API",
+            "\"https://api.github.com/repos/ilyalissoboi/dolphin\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -104,6 +109,11 @@ android {
             }
 
             resValue("string", "app_name_suffixed", "Dolphin Emulator")
+            buildConfigField(
+                "boolean",
+                "CAN_SELF_UPDATE",
+                (project.findProperty("dolphin.releaseUpdate") == "true").toString()
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -116,6 +126,7 @@ android {
         // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
         debug {
             resValue("string", "app_name_suffixed", "Dolphin Debug")
+            buildConfigField("boolean", "CAN_SELF_UPDATE", "false")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true

@@ -325,6 +325,7 @@ extern const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
 
 extern const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK;
 extern const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE;
+extern const Info<std::string> MAIN_AUTOUPDATE_SKIPPED_VERSION;
 
 // Main.Movie
 

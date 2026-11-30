@@ -116,12 +116,7 @@
         </item>
         <item>
          <property name="text">
-          <string extracomment="Releases is a noun.">Releases (every few months)</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Dev (multiple times a day)</string>
+          <string>Releases (GitHub)</string>
          </property>
         </item>
        </widget>

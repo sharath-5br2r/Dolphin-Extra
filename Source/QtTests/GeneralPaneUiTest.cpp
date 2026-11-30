@@ -68,10 +68,9 @@ TEST(GeneralPaneUiTest, FormOwnsTheGeneralSettingsStructure)
   EXPECT_EQ(ui.autoUpdateLabel->buddy(), ui.autoUpdateComboBox);
   EXPECT_EQ(ui.fallbackRegionLabel->buddy(), ui.fallbackRegionComboBox);
 
-  ASSERT_EQ(ui.autoUpdateComboBox->count(), 3);
+  ASSERT_EQ(ui.autoUpdateComboBox->count(), 2);
   EXPECT_EQ(ui.autoUpdateComboBox->itemText(0), QStringLiteral("Don't Update"));
-  EXPECT_EQ(ui.autoUpdateComboBox->itemText(1), QStringLiteral("Releases (every few months)"));
-  EXPECT_EQ(ui.autoUpdateComboBox->itemText(2), QStringLiteral("Dev (multiple times a day)"));
+  EXPECT_EQ(ui.autoUpdateComboBox->itemText(1), QStringLiteral("Releases (GitHub)"));
 
   ASSERT_EQ(ui.fallbackRegionComboBox->count(), 4);
   EXPECT_EQ(ui.fallbackRegionComboBox->itemText(0), QStringLiteral("NTSC-J"));

@@ -64,6 +64,13 @@ function(configure_source_file path)
   file(REMOVE "${PROJECT_BINARY_DIR}/${path}.tmp")
 endfunction()
 
+if(NOT DEFINED DOLPHIN_UPDATE_REPO OR DOLPHIN_UPDATE_REPO STREQUAL "")
+  set(DOLPHIN_UPDATE_REPO "ilyalissoboi/dolphin")
+endif()
+if(NOT DEFINED DOLPHIN_RELEASE_BUILD_INT OR DOLPHIN_RELEASE_BUILD_INT STREQUAL "")
+  set(DOLPHIN_RELEASE_BUILD_INT 0)
+endif()
+
 configure_source_file("Source/Core/Common/scmrev.h")
 
 if(APPLE)

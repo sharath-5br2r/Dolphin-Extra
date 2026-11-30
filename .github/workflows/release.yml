@@ -57,7 +57,9 @@ jobs:
 
       - name: Configure
         shell: pwsh
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON
+        run: |
+          $releaseFlag = if ($env:IS_RELEASE -eq 'true') { 'ON' } else { 'OFF' }
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON "-DDOLPHIN_RELEASE_BUILD=$releaseFlag"
 
       - name: Build
         shell: pwsh
@@ -117,10 +119,13 @@ jobs:
 
       - name: Configure
         run: |
+          release_flag=OFF
+          if $IS_RELEASE; then release_flag=ON; fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix gettext)" \
             -DUSE_SYSTEM_LIBS=OFF -DUSE_BUNDLED_MOLTENVK=OFF -DMOLTENVK_DYLIB="$MOLTENVK_DYLIB" \
-            -DPOSTPROCESS_BUNDLE=ON -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF
+            -DPOSTPROCESS_BUNDLE=ON -DENABLE_CLI_TOOL=OFF -DENABLE_TESTS=OFF \
+            "-DDOLPHIN_RELEASE_BUILD=$release_flag"
 
       - name: Build
         run: cmake --build build --target build_final_bundle
@@ -198,6 +203,7 @@ jobs:
           GRADLE
           ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/jobs.init.gradle" \
             :app:assembleRelease :app:testDebugUnitTest \
+            "-Pdolphin.releaseUpdate=$IS_RELEASE" \
             '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8'
 
           mkdir -p "$OUT_DIR"

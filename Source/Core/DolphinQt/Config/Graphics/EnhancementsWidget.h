@@ -55,7 +55,7 @@ private:
   void UpdateParametersButtonState();
   void ShaderChanged();
 
-  void DownloadShaderPack(const std::string& pack_id, const std::string& profile);
+  void OpenShaderPackDownloadDialog();
 
   std::unique_ptr<Ui::EnhancementsWidget> m_ui;
   ConfigWidget::ComplexBinding* m_antialiasing_binding = nullptr;

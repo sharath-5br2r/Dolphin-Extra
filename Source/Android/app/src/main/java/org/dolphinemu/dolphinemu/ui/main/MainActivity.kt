@@ -23,10 +23,13 @@ import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
+import org.dolphinemu.dolphinemu.features.update.AppUpdateManager
+import org.dolphinemu.dolphinemu.features.update.UpdateBannerHost
 import org.dolphinemu.dolphinemu.fragments.GridOptionDialogFragment
 import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.ui.platform.PlatformGamesView
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
+import org.dolphinemu.dolphinemu.ui.theme.DolphinTheme
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.InsetsHelper
@@ -61,6 +64,13 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         binding.toolbarMain.setTitle(R.string.app_name)
         setSupportActionBar(binding.toolbarMain)
 
+        val updateManager = AppUpdateManager.getInstance(this)
+        binding.updateBannerCompose.setContent {
+            DolphinTheme {
+                UpdateBannerHost(manager = updateManager)
+            }
+        }
+
         // Set up the FAB.
         binding.buttonAddDirectory.setOnClickListener {
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
@@ -82,6 +92,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
             StartupHandler.HandleInit(this)
             AfterDirectoryInitializationRunner().runWithLifecycle(this) {
                 ThemeHelper.setCorrectTheme(this)
+                AppUpdateManager.getInstance(this).startupCheck()
             }
         }
         if (!DirectoryInitialization.isWaitingForWriteAccess(this)) {
@@ -101,6 +112,12 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         }
 
         presenter.onResume()
+        AppUpdateManager.getInstance(this).onLibraryVisibilityChanged(true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AppUpdateManager.getInstance(this).onLibraryVisibilityChanged(false)
     }
 
     override fun onStop() {

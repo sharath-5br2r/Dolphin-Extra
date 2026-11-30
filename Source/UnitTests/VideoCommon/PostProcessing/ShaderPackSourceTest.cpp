@@ -10,23 +10,122 @@
 
 using namespace VideoCommon;
 
-TEST(ShaderPackSource, LibretroAndSatpixieRegistered)
+TEST(ShaderPackSource, CuratedPacksRegisteredWithMetadata)
 {
   const ShaderPackSource* libretro = FindShaderPackSource("libretro");
   ASSERT_NE(libretro, nullptr);
   EXPECT_EQ(libretro->install_subdir, "shaders_slang");
   EXPECT_TRUE(libretro->extract_subpath.empty());
   EXPECT_TRUE(libretro->depends_on.empty());
+  EXPECT_EQ(libretro->version_source, ShaderPackVersionSource::BranchHead);
+  EXPECT_EQ(libretro->github_repo, "libretro/slang-shaders");
+  EXPECT_EQ(libretro->branch, "master");
+  EXPECT_EQ(libretro->strip_components, 1u);
+  EXPECT_FALSE(libretro->description.empty());
+  EXPECT_FALSE(libretro->license.empty());
 
   const ShaderPackSource* satpixie = FindShaderPackSource("satpixie");
   ASSERT_NE(satpixie, nullptr);
   EXPECT_EQ(satpixie->install_subdir, "shaders_slang");
   EXPECT_EQ(satpixie->extract_subpath, "satpixie-crt-shader/RetroArch/shaders/shaders_slang/");
+  EXPECT_EQ(satpixie->version_source, ShaderPackVersionSource::LatestRelease);
+  EXPECT_EQ(satpixie->asset_exclude, "variants");
+
+  const ShaderPackSource* rc = FindShaderPackSource("retrocrisis");
+  ASSERT_NE(rc, nullptr);
+  ASSERT_EQ(rc->depends_on.size(), 1u);
+  EXPECT_EQ(rc->depends_on[0], "libretro");
+  EXPECT_EQ(rc->install_subdir, "RetroCrisis");
+
+  const ShaderPackSource* lola = FindShaderPackSource("lola-retro");
+  ASSERT_NE(lola, nullptr);
+  EXPECT_EQ(lola->install_subdir, "shaders_slang");
+  EXPECT_EQ(lola->release_asset_name_template, "lola-retro-{tag}.zip");
 }
 
 TEST(ShaderPackSource, UnknownIdReturnsNull)
 {
   EXPECT_EQ(FindShaderPackSource("nope"), nullptr);
+}
+
+TEST(ShaderPackSource, VersionUrlsMatchGitHubEndpoints)
+{
+  const auto* libretro = FindShaderPackSource("libretro");
+  ASSERT_NE(libretro, nullptr);
+  EXPECT_EQ(GetShaderPackVersionUrl(*libretro),
+            "https://api.github.com/repos/libretro/slang-shaders/commits/master");
+
+  const auto* satpixie = FindShaderPackSource("satpixie");
+  ASSERT_NE(satpixie, nullptr);
+  EXPECT_EQ(GetShaderPackVersionUrl(*satpixie),
+            "https://api.github.com/repos/Conkwer/satpixie-crt-shader/releases/latest");
+}
+
+TEST(ShaderPackSource, ParseCommitJsonValidatesSha)
+{
+  std::string sha;
+  std::string error;
+  ASSERT_TRUE(ParseShaderPackCommitJson(
+      R"({"sha":"0123456789abcdef0123456789abcdef01234567","commit":{}})", &sha, &error))
+      << error;
+  EXPECT_EQ(sha, "0123456789abcdef0123456789abcdef01234567");
+
+  for (const char* bad : {"not json", "[]", "{}", R"({"sha":""})", R"({"sha":42})",
+                          R"({"sha":"not-a-hex-sha!"})"})
+  {
+    SCOPED_TRACE(bad);
+    error.clear();
+    EXPECT_FALSE(ParseShaderPackCommitJson(bad, &sha, &error));
+    EXPECT_FALSE(error.empty());
+  }
+}
+
+TEST(ShaderPackSource, SatpixieReleaseSkipsVariantsAsset)
+{
+  const auto* source = FindShaderPackSource("satpixie");
+  ASSERT_NE(source, nullptr);
+  ResolvedShaderPackVersion resolved;
+  std::string error;
+  ASSERT_TRUE(ParseShaderPackReleaseJson(
+      *source,
+      R"({
+        "tag_name": "20260122",
+        "assets": [
+          {"name": "satpixie-crt-shader-variants-20260122.zip",
+           "browser_download_url": "https://github.com/Conkwer/satpixie-crt-shader/releases/download/20260122/variants.zip"},
+          {"name": "satpixie-crt-shader-20260122.zip",
+           "browser_download_url": "https://github.com/Conkwer/satpixie-crt-shader/releases/download/20260122/satpixie-crt-shader-20260122.zip"}
+        ]
+      })",
+      &resolved, &error))
+      << error;
+  EXPECT_EQ(resolved.version, "20260122");
+  EXPECT_EQ(resolved.download_url, "https://github.com/Conkwer/satpixie-crt-shader/releases/"
+                                   "download/20260122/satpixie-crt-shader-20260122.zip");
+}
+
+TEST(ShaderPackSource, RetroCrisisReleaseMatchesZipAsset)
+{
+  const auto* source = FindShaderPackSource("retrocrisis");
+  ASSERT_NE(source, nullptr);
+  ResolvedShaderPackVersion resolved;
+  std::string error;
+  ASSERT_TRUE(ParseShaderPackReleaseJson(
+      *source,
+      R"({
+        "tag_name": "20260820",
+        "assets": [
+          {"name": "README.txt", "browser_download_url": "https://github.com/a/b/README.txt"},
+          {"name": "Retro.Crisis.GDV-NTSC.2026.08.20.zip.zip",
+           "browser_download_url": "https://github.com/RetroCrisis/Retro-Crisis-GDV-NTSC/releases/download/20260820/Retro.Crisis.GDV-NTSC.2026.08.20.zip.zip"}
+        ]
+      })",
+      &resolved, &error))
+      << error;
+  EXPECT_EQ(resolved.version, "20260820");
+  EXPECT_EQ(resolved.download_url,
+            "https://github.com/RetroCrisis/Retro-Crisis-GDV-NTSC/releases/download/20260820/"
+            "Retro.Crisis.GDV-NTSC.2026.08.20.zip.zip");
 }
 
 TEST(ShaderPackSource, LatestLolaReleaseSelectsRetroArchZipForANewTag)
@@ -94,15 +193,6 @@ TEST(ShaderPackSource, LatestReleaseRejectsAmbiguousOrInvalidDownloadUrls)
             R"({"tag_name":"v99.0","assets":[{"name":"lola-retro-v99.0.zip","browser_download_url":)") +
             url + "}]}"));
   }
-}
-
-TEST(ShaderPackSource, RetroCrisisDependsOnLibretro)
-{
-  const ShaderPackSource* rc = FindShaderPackSource("retrocrisis");
-  ASSERT_NE(rc, nullptr);
-  ASSERT_EQ(rc->depends_on.size(), 1u);
-  EXPECT_EQ(rc->depends_on[0], "libretro");
-  EXPECT_EQ(rc->install_subdir, "RetroCrisis");
 }
 
 TEST(ShaderPackSource, MissingDependenciesDetectsAbsentLibretro)

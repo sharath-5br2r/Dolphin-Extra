@@ -1,6 +1,8 @@
 add_library(uicommon
   AutoUpdate.cpp
   AutoUpdate.h
+  GitHubRelease.cpp
+  GitHubRelease.h
   BigPicture/Controller.cpp
   BigPicture/Controller.h
   Settings/Catalog.cpp
@@ -46,6 +48,7 @@ PUBLIC
 
 PRIVATE
   fmt::fmt
+  MbedTLS::mbedtls
   $<$<BOOL:APPLE>:${IOK_LIBRARY}>
 )
 

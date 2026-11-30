@@ -203,6 +203,9 @@ add_executable(dolphin-emu
   Config/Graphics/HacksWidget.cpp
   Config/Graphics/HacksWidget.h
   Config/Graphics/HacksWidget.ui
+  Config/Graphics/ShaderPackDownloadDialog.cpp
+  Config/Graphics/ShaderPackDownloadDialog.h
+  Config/Graphics/ShaderPackDownloadDialog.ui
   Config/Graphics/ShaderParametersDialog.cpp
   Config/Graphics/ShaderParametersDialog.h
   Config/Graphics/ShaderPresetPickerDialog.cpp

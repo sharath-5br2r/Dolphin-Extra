@@ -526,6 +526,8 @@ const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK{{System::Main, "AutoUpdate"
                                                      Common::GetScmUpdateTrackStr()};
 const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE{{System::Main, "AutoUpdate", "HashOverride"},
                                                       ""};
+const Info<std::string> MAIN_AUTOUPDATE_SKIPPED_VERSION{
+    {System::Main, "AutoUpdate", "SkippedVersion"}, ""};
 
 // Main.Movie
 
