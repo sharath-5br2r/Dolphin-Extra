@@ -40,7 +40,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 
   const QString text =
       QStringLiteral(R"(
-<p style='font-size:34pt; font-weight:400;'>Dolphin</p>
+<p style='font-size:34pt; font-weight:400;'>Dolphin Extra</p>
 
 <p style='font-size:18pt;'>%VERSION_STRING%</p>
 
@@ -52,7 +52,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 </p>
 
 <p>
-Built on Dolphin 2606a. %CHECK_FOR_UPDATES%: <a href='https://dolphin-emu.org'>dolphin-emu.org.</a>
+Dolphin Extra is an unofficial fork of Dolphin. %CHECK_FOR_UPDATES%: <a href='https://github.com/sharath-5br2r/Dolphin-Extra/releases'>Dolphin Extra releases.</a>
 </p>
 
 <p>
@@ -67,6 +67,14 @@ Built on Dolphin 2606a. %CHECK_FOR_UPDATES%: <a href='https://dolphin-emu.org'>d
 <a href='https://github.com/dolphin-emu/dolphin/blob/master/COPYING'>License</a> |
 <a href='https://github.com/dolphin-emu/dolphin/graphs/contributors'>Dolphin Authors</a> |
 <a href='https://dolphin-emu.org/docs/guides/'>Dolphin Support</a>
+</p>
+<p>
+Fork contributions: <a href='https://github.com/JoeysRetroHandhelds/DolphinCS'>DolphinCS</a>,
+<a href='https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE'>Better Wii Menu DE</a>,
+<a href='https://github.com/gdiazbanuelos/dolphin-cloudsync'>Dolphin CloudSync</a>,
+<a href='https://github.com/Project-Plus-Development-Team/Project-Plus-Dolphin'>Project+ Dolphin</a>,
+<a href='https://github.com/shiiion/dolphin'>PrimeHack</a>, and
+<a href='https://github.com/ilyalissoboi/dolphin'>ilyalissoboi/dolphin</a>.
 </p>
 <p>
 Unofficial fork based on

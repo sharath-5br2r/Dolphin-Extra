@@ -121,7 +121,7 @@ modules:
       - mv /app/share/applications/dolphin-emu.desktop /app/share/applications/org.DolphinEmu.dolphin-emu.desktop
       - desktop-file-edit --set-key=Exec --set-value='/app/bin/dolphin-emu-wrapper.sh'
         /app/share/applications/org.DolphinEmu.dolphin-emu.desktop
-      - desktop-file-edit --set-key=Name --set-value='Dolphin Emulator'
+      - desktop-file-edit --set-key=Name --set-value='Dolphin Extra'
         /app/share/applications/org.DolphinEmu.dolphin-emu.desktop
       - rm -rf ${FLATPAK_DEST}/share/dolphin-emu/sys
       - mv ${FLATPAK_BUILDER_BUILDDIR}/Data/Sys ${FLATPAK_DEST}/share/dolphin-emu/sys/

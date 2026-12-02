@@ -1,8 +1,10 @@
 // Copyright 2026 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "UICommon/ForkRelease.h"
+#include <algorithm>
+#include <cctype>
 #include <picojson.h>
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 
 namespace UICommon
 {
@@ -23,8 +25,12 @@ std::optional<std::string> ParseForkRelease(std::string_view response)
       !url->second.is<std::string>())
     return std::nullopt;
   const auto& version = tag->second.get<std::string>();
-  if (!BetterWiiMenu::ParseVersion(version) ||
-      !url->second.get<std::string>().starts_with(std::string(BetterWiiMenu::RELEASES_URL) +
+  const bool valid_tag = !version.empty() && version.size() <= 128 &&
+                         std::all_of(version.begin(), version.end(), [](unsigned char c) {
+                           return std::isalnum(c) || c == '.' || c == '_' || c == '-';
+                         });
+  if (!valid_tag ||
+      !url->second.get<std::string>().starts_with(std::string(DolphinExtra::RELEASES_URL) +
                                                   "/tag/"))
     return std::nullopt;
   return version;

@@ -181,7 +181,7 @@
 #include "ui_MainWindow.h"
 
 #include <QInputDialog>
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 #include "UICommon/DiscordPresence.h"
 #include "UICommon/GameFile.h"
 #include "UICommon/ResourcePack/Manager.h"
@@ -1451,7 +1451,7 @@ void MainWindow::InitControllers()
       tr("Load/Save State").toStdString() + "   \xe2\x90\xaf " + tr("Cancel").toStdString();
   menu_text.about_title = tr("About Dolphin").toStdString();
   menu_text.about_description = Common::GetScmRevStr() + "\n\n" +
-                                tr("Dolphin is a GameCube and Wii emulator.").toStdString() +
+                                tr("Dolphin Extra is a GameCube and Wii emulator.").toStdString() +
                                 "\n\nhttps://dolphin-emu.org";
   BigPicture::GetPresentationState().SetNavigationText(std::move(menu_text));
 
@@ -2913,7 +2913,7 @@ void MainWindow::StartGame(const QString& path, ScanForSecondDisc scan,
 void MainWindow::StartGame(const std::string& path, ScanForSecondDisc scan,
                            std::unique_ptr<BootSessionData> boot_session_data)
 {
-  if (path == BetterWiiMenu::MENU_PATH)
+  if (path == DolphinExtra::MENU_PATH)
   {
     BootWiiSystemMenu();
     return;

@@ -8,7 +8,7 @@
 #include <QPixmap>
 #include <QRegularExpression>
 #include <QTimer>
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 #include "Common/FileUtil.h"
 
 #include "Common/Config/Config.h"
@@ -64,7 +64,7 @@ GameListModel::GameListModel(QObject* parent) : QAbstractTableModel(parent)
   m_sync_timer->setSingleShot(true);
   m_sync_timer->setInterval(500);
   connect(m_sync_timer, &QTimer::timeout, this, &GameListModel::SyncForwarders);
-  m_games.push_front(std::make_shared<UICommon::GameFile>(BetterWiiMenu::MENU_PATH));
+  m_games.push_front(std::make_shared<UICommon::GameFile>(DolphinExtra::MENU_PATH));
   m_tracker.Start();
   connect(&Settings::Instance(), &Settings::NANDRefresh, this, [this] {
     if (!m_syncing)

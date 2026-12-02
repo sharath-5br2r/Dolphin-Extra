@@ -92,7 +92,7 @@ ForkProfileResult PrepareForkProfile(const std::string& source, const std::strin
         throw std::runtime_error("Cannot save migrated settings.");
     }
     std::ofstream marker(staging / "fork-profile.txt");
-    marker << "Better Wii Menu DE profile v1\n" << (importing ? source : "Fresh profile") << '\n';
+    marker << "Dolphin Extra profile v1\n" << (importing ? source : "Fresh profile") << '\n';
     marker.close();
     if (!marker)
       throw std::runtime_error("Cannot save the profile marker.");

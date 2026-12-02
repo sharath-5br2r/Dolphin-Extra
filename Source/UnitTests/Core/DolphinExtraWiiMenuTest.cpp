@@ -1,6 +1,6 @@
 // Copyright 2026 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 #include <cstring>
 #include <filesystem>
 #include <fmt/format.h>
@@ -271,7 +271,7 @@ std::vector<u8> Banner()
   return data;
 }
 
-class BetterWiiMenuTest : public testing::Test
+class DolphinExtraWiiMenuTest : public testing::Test
 {
 protected:
   void SetUp() override
@@ -340,25 +340,16 @@ protected:
 };
 }  // namespace
 
-TEST(BetterWiiMenuVersion, ComparesForkVersionsNumerically)
+TEST(DolphinExtraWiiMenuEntry, VirtualMenuIsValidWithoutAnInstalledMenu)
 {
-  EXPECT_EQ(BetterWiiMenu::ParseVersion("v1.0"), BetterWiiMenu::ParseVersion("1.0.0"));
-  EXPECT_GT(*BetterWiiMenu::ParseVersion("1.10"), *BetterWiiMenu::ParseVersion("1.9.9"));
-  for (const auto* bad :
-       {"", "v", "1.", "1.2.", "1.2.3.4", "-1.0", "1.0-beta", "99999999999999999999"})
-    EXPECT_FALSE(BetterWiiMenu::ParseVersion(bad)) << bad;
-}
-
-TEST(BetterWiiMenuEntry, VirtualMenuIsValidWithoutAnInstalledMenu)
-{
-  UICommon::GameFile menu(BetterWiiMenu::MENU_PATH);
+  UICommon::GameFile menu(DolphinExtra::MENU_PATH);
   EXPECT_TRUE(menu.IsValid());
   EXPECT_TRUE(menu.IsWiiSystemMenu());
   EXPECT_EQ(menu.GetTitleID(), 0x0000000100000002ULL);
   EXPECT_EQ(menu.GetName(UICommon::GameFile::Variant::LongAndPossiblyCustom), "Wii Menu");
 }
 
-TEST(BetterWiiMenuCapacity, DoesNotUnderflowAtOrAboveTheMenuLimit)
+TEST(DolphinExtraWiiMenuCapacity, DoesNotUnderflowAtOrAboveTheMenuLimit)
 {
   EXPECT_EQ(WiiForwarder::AvailableSlots(0), 47u);
   EXPECT_EQ(WiiForwarder::AvailableSlots(4), 43u);
@@ -367,7 +358,7 @@ TEST(BetterWiiMenuCapacity, DoesNotUnderflowAtOrAboveTheMenuLimit)
   EXPECT_EQ(WiiForwarder::AvailableSlots(std::numeric_limits<size_t>::max()), 0u);
 }
 
-TEST(BetterWiiMenuBanner, RejectsMissingAndOutOfBoundsArchives)
+TEST(DolphinExtraWiiMenuBanner, RejectsMissingAndOutOfBoundsArchives)
 {
   auto banner = Banner();
   ASSERT_TRUE(WiiForwarder::IsBannerSafe(banner));
@@ -382,7 +373,7 @@ TEST(BetterWiiMenuBanner, RejectsMissingAndOutOfBoundsArchives)
   EXPECT_FALSE(WiiForwarder::IsBannerSafe(banner));
 }
 
-TEST_F(BetterWiiMenuTest, InstallsAtExactCapacityAndRejectsOverflow)
+TEST_F(DolphinExtraWiiMenuTest, InstallsAtExactCapacityAndRejectsOverflow)
 {
   // Four existing genuine channels consume four slots.
   for (unsigned i = 0; i < 4; ++i)
@@ -396,7 +387,7 @@ TEST_F(BetterWiiMenuTest, InstallsAtExactCapacityAndRejectsOverflow)
   EXPECT_EQ(WiiForwarder::CountVisibleChannels(), 47u);
 }
 
-TEST_F(BetterWiiMenuTest, OneHundredGameCandidatesPreserveOverflowFilesAndExistingChannels)
+TEST_F(DolphinExtraWiiMenuTest, OneHundredGameCandidatesPreserveOverflowFilesAndExistingChannels)
 {
   // Model a menu with Mii already installed: 46 game tiles plus Mii and Disc fill its 48 cells.
   const auto existing = m_path + "/Wii/title/00010002/48414341/content/title.tmd";
@@ -422,7 +413,7 @@ TEST_F(BetterWiiMenuTest, OneHundredGameCandidatesPreserveOverflowFilesAndExisti
   EXPECT_EQ(WiiForwarder::CountVisibleChannels(), 47u);
 }
 
-TEST_F(BetterWiiMenuTest, DeduplicatesAndRelinksWithoutOverwritingAnotherChannel)
+TEST_F(DolphinExtraWiiMenuTest, DeduplicatesAndRelinksWithoutOverwritingAnotherChannel)
 {
   auto source = Source(1);
   ASSERT_TRUE(WiiForwarder::InstallChannel(source, true));
@@ -445,7 +436,7 @@ TEST_F(BetterWiiMenuTest, DeduplicatesAndRelinksWithoutOverwritingAnotherChannel
   EXPECT_EQ(existing, "genuine channel");
 }
 
-TEST_F(BetterWiiMenuTest, ManualRemovalPersistsAcrossSyncAndCanBeAddedAgain)
+TEST_F(DolphinExtraWiiMenuTest, ManualRemovalPersistsAcrossSyncAndCanBeAddedAgain)
 {
   auto source = Source(3);
   ASSERT_TRUE(WiiForwarder::InstallChannel(source, true));
@@ -456,7 +447,7 @@ TEST_F(BetterWiiMenuTest, ManualRemovalPersistsAcrossSyncAndCanBeAddedAgain)
   EXPECT_TRUE(WiiForwarder::InstallChannel(source, false));
 }
 
-TEST_F(BetterWiiMenuTest, FailedMappingWritePublishesNoChannel)
+TEST_F(DolphinExtraWiiMenuTest, FailedMappingWritePublishesNoChannel)
 {
   const auto source = Source(4);
   // A directory occupying the temporary file deterministically forces a write failure.
@@ -466,7 +457,7 @@ TEST_F(BetterWiiMenuTest, FailedMappingWritePublishesNoChannel)
   EXPECT_EQ(WiiForwarder::CountVisibleChannels(), 0u);
 }
 
-TEST_F(BetterWiiMenuTest, RepairsAnInterruptedInstall)
+TEST_F(DolphinExtraWiiMenuTest, RepairsAnInterruptedInstall)
 {
   const auto source = Source(5);
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -479,7 +470,7 @@ TEST_F(BetterWiiMenuTest, RepairsAnInterruptedInstall)
   EXPECT_TRUE(WiiForwarder::InstallChannel(source, true));
 }
 
-TEST_F(BetterWiiMenuTest, InstallsMarioParty9WithACompatibleIconAndRejectsMalformedBanners)
+TEST_F(DolphinExtraWiiMenuTest, InstallsMarioParty9WithACompatibleIconAndRejectsMalformedBanners)
 {
   auto source = Source(6);
   source.game_id = "SSQE01";
@@ -493,7 +484,7 @@ TEST_F(BetterWiiMenuTest, InstallsMarioParty9WithACompatibleIconAndRejectsMalfor
   EXPECT_EQ(WiiForwarder::CountVisibleChannels(), 1u);
 }
 
-TEST_F(BetterWiiMenuTest, ImportsSettingsLibraryAndSavesOnceWithoutChangingSource)
+TEST_F(DolphinExtraWiiMenuTest, ImportsSettingsLibraryAndSavesOnceWithoutChangingSource)
 {
   const auto original = m_path + "/original";
   const auto fork = m_path + "/fork";
@@ -525,7 +516,7 @@ TEST_F(BetterWiiMenuTest, ImportsSettingsLibraryAndSavesOnceWithoutChangingSourc
   EXPECT_EQ(unchanged, "custom fork setting");
 }
 
-TEST_F(BetterWiiMenuTest, StartsFreshWithoutDolphinAndDoesNotReuseFailedImport)
+TEST_F(DolphinExtraWiiMenuTest, StartsFreshWithoutDolphinAndDoesNotReuseFailedImport)
 {
   std::string error;
   EXPECT_EQ(UICommon::PrepareForkProfile(m_path + "/absent", m_path + "/fresh", &error),
@@ -536,11 +527,11 @@ TEST_F(BetterWiiMenuTest, StartsFreshWithoutDolphinAndDoesNotReuseFailedImport)
   EXPECT_FALSE(File::Exists(m_path + "/bad"));
 }
 
-TEST(BetterWiiMenuRelease, AcceptsOnlyStableReleasesFromTheFork)
+TEST(DolphinExtraRelease, AcceptsOnlyStableReleasesFromTheFork)
 {
   const std::string valid =
-      R"({"tag_name":"v1.2.0","draft":false,"prerelease":false,"html_url":"https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE/releases/tag/v1.2.0"})";
-  EXPECT_EQ(UICommon::ParseForkRelease(valid), "v1.2.0");
+      R"({"tag_name":"v2609-1701","draft":false,"prerelease":false,"html_url":"https://github.com/sharath-5br2r/Dolphin-Extra/releases/tag/v2609-1701"})";
+  EXPECT_EQ(UICommon::ParseForkRelease(valid), "v2609-1701");
   EXPECT_FALSE(UICommon::ParseForkRelease("not json"));
   EXPECT_FALSE(UICommon::ParseForkRelease("{}"));
   auto changed = valid;
@@ -550,11 +541,11 @@ TEST(BetterWiiMenuRelease, AcceptsOnlyStableReleasesFromTheFork)
   changed.replace(changed.rfind("false"), 5, "true");
   EXPECT_FALSE(UICommon::ParseForkRelease(changed));
   changed = valid;
-  changed.replace(changed.find("Gavin-S-Dev"), 11, "dolphin-emu");
+  changed.replace(changed.find("sharath-5br2r"), 13, "dolphin-emu");
   EXPECT_FALSE(UICommon::ParseForkRelease(changed));
 }
 
-TEST_F(BetterWiiMenuTest, ImportsIntoUnicodePathAndCopiesCustomNand)
+TEST_F(DolphinExtraWiiMenuTest, ImportsIntoUnicodePathAndCopiesCustomNand)
 {
   const auto source = m_path + "/unicode-source";
   const auto target = m_path + "/fork-\xc3\xa9";
@@ -572,7 +563,7 @@ TEST_F(BetterWiiMenuTest, ImportsIntoUnicodePathAndCopiesCustomNand)
   EXPECT_FALSE(ini.Exists("General", "NANDRootPath"));
 }
 
-TEST_F(BetterWiiMenuTest, RejectsSystemTitleKeysInForwarderMapping)
+TEST_F(DolphinExtraWiiMenuTest, RejectsSystemTitleKeysInForwarderMapping)
 {
   Write(WiiForwarder::GetForwarderMappingFilePath(),
         "[Forwarders]\n0000000100000002 = D:/fake.iso\nnot-a-title = D:/fake.iso\n");
@@ -581,7 +572,7 @@ TEST_F(BetterWiiMenuTest, RejectsSystemTitleKeysInForwarderMapping)
   EXPECT_TRUE(File::Exists(m_path + "/Wii/title/00000001/00000002/content/title.tmd"));
 }
 
-TEST_F(BetterWiiMenuTest, RepairsAnInterruptedRemovalWithoutDeletingSaveData)
+TEST_F(DolphinExtraWiiMenuTest, RepairsAnInterruptedRemovalWithoutDeletingSaveData)
 {
   const auto source = Source(7);
   ASSERT_TRUE(WiiForwarder::InstallChannel(source, true));
@@ -598,7 +589,7 @@ TEST_F(BetterWiiMenuTest, RepairsAnInterruptedRemovalWithoutDeletingSaveData)
   EXPECT_TRUE(File::Exists(title + "/data/save.bin"));
 }
 
-TEST_F(BetterWiiMenuTest, UpgradesLegacyMarioParty9AndPreservesSavesAndManualRemoval)
+TEST_F(DolphinExtraWiiMenuTest, UpgradesLegacyMarioParty9AndPreservesSavesAndManualRemoval)
 {
   const auto source = LegacyMarioParty9();
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -620,7 +611,7 @@ TEST_F(BetterWiiMenuTest, UpgradesLegacyMarioParty9AndPreservesSavesAndManualRem
   EXPECT_TRUE(File::Exists(title + "/data/save.bin"));
 }
 
-TEST_F(BetterWiiMenuTest, RestoresPreviouslyQuarantinedMarioParty9WithoutUndoingLaterRemoval)
+TEST_F(DolphinExtraWiiMenuTest, RestoresPreviouslyQuarantinedMarioParty9WithoutUndoingLaterRemoval)
 {
   const auto source = LegacyMarioParty9();
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -637,7 +628,7 @@ TEST_F(BetterWiiMenuTest, RestoresPreviouslyQuarantinedMarioParty9WithoutUndoing
   EXPECT_FALSE(WiiForwarder::IsForwarderInstalled(source.path));
 }
 
-TEST_F(BetterWiiMenuTest, RecoversInterruptedMarioParty9IconPublication)
+TEST_F(DolphinExtraWiiMenuTest, RecoversInterruptedMarioParty9IconPublication)
 {
   const auto source = LegacyMarioParty9();
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -652,7 +643,7 @@ TEST_F(BetterWiiMenuTest, RecoversInterruptedMarioParty9IconPublication)
   EXPECT_FALSE(File::Exists(title + "/content.icon-fix"));
 }
 
-TEST_F(BetterWiiMenuTest, DoesNotReplaceUnrelatedActiveContentWithAQuarantinedChannel)
+TEST_F(DolphinExtraWiiMenuTest, DoesNotReplaceUnrelatedActiveContentWithAQuarantinedChannel)
 {
   const auto source = LegacyMarioParty9();
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -665,7 +656,7 @@ TEST_F(BetterWiiMenuTest, DoesNotReplaceUnrelatedActiveContentWithAQuarantinedCh
   EXPECT_EQ(content, "unrelated");
 }
 
-TEST_F(BetterWiiMenuTest, RetriesFullArtMigrationWhenAnOfflineOriginalReturns)
+TEST_F(DolphinExtraWiiMenuTest, RetriesFullArtMigrationWhenAnOfflineOriginalReturns)
 {
   const auto source = LegacyMarioParty9();
   const auto id = WiiForwarder::GenerateForwarderTitleID(source.game_id);
@@ -688,7 +679,7 @@ TEST_F(BetterWiiMenuTest, RetriesFullArtMigrationWhenAnOfflineOriginalReturns)
   EXPECT_TRUE(File::Exists(title + "/data/save.bin"));
 }
 
-TEST(BetterWiiMenuBanner, PreservesEveryOriginalResourceForAllGameIDs)
+TEST(DolphinExtraWiiMenuBanner, PreservesEveryOriginalResourceForAllGameIDs)
 {
   for (bool compressed : {false, true})
   {
@@ -705,7 +696,7 @@ TEST(BetterWiiMenuBanner, PreservesEveryOriginalResourceForAllGameIDs)
   }
 }
 
-TEST(BetterWiiMenuBanner, RejectsBrokenCompressionAndTruncatedMarioParty9Input)
+TEST(DolphinExtraWiiMenuBanner, RejectsBrokenCompressionAndTruncatedMarioParty9Input)
 {
   const auto raw = CompatibilityBanner(true);
   for (size_t size = 0; size < raw.size(); ++size)
@@ -714,7 +705,7 @@ TEST(BetterWiiMenuBanner, RejectsBrokenCompressionAndTruncatedMarioParty9Input)
   EXPECT_FALSE(WiiForwarder::PrepareChannelBanner("SSQE01", CompatibilityBanner(true, true)));
 }
 
-TEST(BetterWiiMenuBanner, AppliesTheHeapBudgetToUnknownGamesWithoutSpecialCases)
+TEST(DolphinExtraWiiMenuBanner, AppliesTheHeapBudgetToUnknownGamesWithoutSpecialCases)
 {
   const auto complex = ComplexBanner(70);
   ASSERT_TRUE(WiiForwarder::IsBannerSafe(complex));
@@ -728,7 +719,7 @@ TEST(BetterWiiMenuBanner, AppliesTheHeapBudgetToUnknownGamesWithoutSpecialCases)
   }
 }
 
-TEST(BetterWiiMenuBanner, RejectsBadMaterialReferencesAndMalformedAnimationOffsets)
+TEST(DolphinExtraWiiMenuBanner, RejectsBadMaterialReferencesAndMalformedAnimationOffsets)
 {
   const auto raw = CompatibilityBanner();
   const auto wrapped = Member(raw, 1);
@@ -747,7 +738,7 @@ TEST(BetterWiiMenuBanner, RejectsBadMaterialReferencesAndMalformedAnimationOffse
                                        {"icon.brlan", animation}}))));
 }
 
-TEST(BetterWiiMenuHeap, UpdatesAllDependentAllocationSizesAtomically)
+TEST(DolphinExtraWiiMenuHeap, UpdatesAllDependentAllocationSizesAtomically)
 {
   auto dol = MenuHeapFixture();
   const auto original = dol;
@@ -767,7 +758,7 @@ TEST(BetterWiiMenuHeap, UpdatesAllDependentAllocationSizesAtomically)
   EXPECT_EQ(dol, patched);
 }
 
-TEST(BetterWiiMenuHeap, RejectsMissingAmbiguousAndOutOfBoundsSignaturesWithoutMutation)
+TEST(DolphinExtraWiiMenuHeap, RejectsMissingAmbiguousAndOutOfBoundsSignaturesWithoutMutation)
 {
   for (int mode = 0; mode < 3; ++mode)
   {

@@ -18,7 +18,7 @@
 #include <fmt/ranges.h>
 #include <pugixml.hpp>
 
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 #include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
@@ -196,7 +196,7 @@ GameFile::GameFile(std::string path) : m_file_path(std::move(path))
 
 bool GameFile::IsWiiSystemMenu() const
 {
-  return m_file_path == BetterWiiMenu::MENU_PATH;
+  return m_file_path == DolphinExtra::MENU_PATH;
 }
 
 GameFile::~GameFile() = default;

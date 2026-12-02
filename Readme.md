@@ -1,22 +1,55 @@
-## Dolphin Extra
-Dolphin Extra incorporates aspects of [DolphinCS](https://github.com/JoeysRetroHandhelds/DolphinCS), [Better Wii Menu DE](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE), [Dolphin CloudSync](https://github.com/gdiazbanuelos/dolphin-cloudsync), and **Project+ Dolphin**, but instead syncs to pull requests. All branding is removed and the apk is optionally spoofed to Game for Peace `com.tencent.tmgp.pubgmhd` for performance.
-Additionally Linux, macOS, and Windows builds of Dolphin Extra are also available.
-Better Wii Menu DE and Cloud Sync are also ported to Android.
+# Dolphin Extra
+
+Dolphin Extra is a community-maintained fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the GameCube and Wii emulator. It brings together downstream work from several Dolphin forks and carries the changes maintained in this repository.
+
+## Features
+
+- Game library forwarding to the Wii Menu, with support for common disc image formats.
+- Cloud save synchronization.
+- Android builds with Wii Menu forwarding and Cloud Sync support.
+- Desktop builds for Linux, macOS, and Windows.
+- Optional Android package identity spoofing as Game for Peace (`com.tencent.tmgp.pubgmhd`) for performance.
 
 ## Releases
 
-Releases are built here automatically whenever Dolphin merges a PR into master. This fork
-tracks upstream Dolphin's PR in form of virtual tags, not commits or release tags. See
-[Releases page](../../releases) for builds. It is also visible in my [catalog](https://sharath-5br2r.github.io/apps) of all projects
-with more clarity and Obtainium Instructions for Android.
+Find current builds on the [Dolphin Extra releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases). Builds are produced when this fork merges upstream changes. This repository follows upstream pull requests using virtual tags. Android builds are also listed in the [project catalog](https://sharath-5br2r.github.io/apps), which includes Obtainium setup information.
 
-## Note
-The entire Merging of these patches and CI Enhancements is done by AI.
+## Building
 
-## Attribution & Original Readmes
+Initialize the downstream submodules before building:
+
+```sh
+git submodule update --init --recursive
+```
+
+Dolphin Extra uses CMake for Linux and macOS builds, Visual Studio for Windows, and Gradle with CMake for Android. See the matching build instructions in the collapsible upstream and Project+ guide below, or the [upstream Linux build guide](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Linux).
+
+## Fork attributions
+
+Dolphin Extra tracks and incorporates work from these downstream repositories:
+
+- [DolphinCS](https://github.com/JoeysRetroHandhelds/DolphinCS)
+- [Better Wii Menu DE](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE)
+- [Dolphin CloudSync](https://github.com/gdiazbanuelos/dolphin-cloudsync)
+- [Project+ Dolphin](https://github.com/Project-Plus-Development-Team/Project-Plus-Dolphin)
+- [PrimeHack](https://github.com/shiiion/dolphin)
+- [ilyalissoboi/dolphin](https://github.com/ilyalissoboi/dolphin)
+
+Dolphin Extra is unofficial and is not affiliated with the Dolphin Emulator project. Dolphin and the included fork contributions retain their respective licenses and notices. The entire merging of these patches and CI enhancements is performed with AI assistance.
+
+## Source fork readmes and guides
+
+The sections below preserve source project descriptions and guides for attribution. Each is collapsed so the Dolphin Extra overview stays at the top.
 
 <details>
-<summary>Dolphin CloudSync</summary>
+<summary>ilyalissoboi/dolphin source fork</summary>
+
+Dolphin Extra also tracks the [ilyalissoboi/dolphin](https://github.com/ilyalissoboi/dolphin) downstream repository as a source fork.
+
+</details>
+
+<details>
+<summary>Dolphin CloudSync source README</summary>
 
 # Dolphin CloudSync - GameCube and Wii Cloud Saves
 
@@ -35,7 +68,7 @@ This fork adds automatic cloud save syncing via [rclone](https://rclone.org/). S
 </details>
 
 <details>
-<summary>Project+ Dolphin Fork</summary>
+<summary>Project+ Dolphin source README and build guide</summary>
 
 Dolphin is an emulator for running GameCube and Wii games on Windows,
 Linux, macOS, and recent Android devices. It's licensed under the terms
@@ -297,9 +330,9 @@ then exit.
                         formats, then exit.
 ```
 
-1. [Download the latest Windows build](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE/releases/latest).
+1. [Download the latest Windows build](https://github.com/sharath-5br2r/Dolphin-Extra/releases/latest).
 2. Extract the entire ZIP into a writable folder. Keep the included files together.
-3. Run `BetterWiiMenuDE.exe`.
+3. Run `dolphin-emu.exe`.
 4. Open the Wii Menu from your library. If it is missing, follow the region setup prompt.
 5. Add your game folder and configure your Wii Remote in Dolphin's settings.
 
@@ -322,7 +355,7 @@ Options:
 </details>
 
 <details>
-<summary>DolphinCS</summary>
+<summary>DolphinCS source README</summary>
 DolphinCS is an unofficial fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the
 GameCube/Wii emulator. It is **not affiliated with the Dolphin Emulator project**.
 
@@ -358,7 +391,7 @@ Dolphin. See [COPYING](COPYING) for the full license text.
 </details>
 
 <details>
-<summary>Better Wii Menu - For Dolphin Emulator</summary>
+<summary>Better Wii Menu DE source README</summary>
 
 A custom Dolphin build that lets disc image files (.rvz, .iso, .wbfs, .gcz, .ciso, .wia) work as channels on the Wii System Menu.
 

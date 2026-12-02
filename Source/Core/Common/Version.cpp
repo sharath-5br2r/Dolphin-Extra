@@ -5,12 +5,11 @@
 
 #include <string>
 
-#include "Common/BetterWiiMenu.h"
 #include "Common/scmrev.h"
 
 namespace Common
 {
-#define EMULATOR_NAME "Dolphin"
+#define EMULATOR_NAME "Dolphin Extra"
 
 #ifdef _DEBUG
 #define BUILD_TYPE_STR "Debug "
@@ -22,8 +21,7 @@ namespace Common
 
 const std::string& GetEmulatorName()
 {
-  static const std::string emulator_name =
-      std::string("Better Wii Menu DE ") + BetterWiiMenu::VERSION + " (Dolphin)";
+  static const std::string emulator_name = EMULATOR_NAME;
   return emulator_name;
 }
 

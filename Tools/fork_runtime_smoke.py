@@ -26,7 +26,7 @@ args = parser.parse_args()
 profile = args.profile.resolve()
 output = args.output.resolve() if args.output else profile / 'runtime-evidence'
 output.mkdir(parents=True, exist_ok=True)
-process = subprocess.Popen([str(ROOT / "build-candidate/Binaries/BetterWiiMenuDE.exe"), "-u", str(profile)])
+process = subprocess.Popen([str(ROOT / "build-candidate/Binaries/dolphin-emu.exe"), "-u", str(profile)])
 try:
     app = Application(backend="uia").connect(process=process.pid, timeout=30)
     time.sleep(5)

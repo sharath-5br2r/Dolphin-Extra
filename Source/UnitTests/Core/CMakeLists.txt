@@ -54,4 +54,4 @@ target_sources(PowerPCTest PRIVATE
   PowerPC/TestValues.h
   StubJit.h
 )
-add_dolphin_test(BetterWiiMenuTest BetterWiiMenuTest.cpp)
+add_dolphin_test(DolphinExtraWiiMenuTest DolphinExtraWiiMenuTest.cpp)

@@ -215,7 +215,7 @@ void UpdateDiscordPresence(int party_size, SecretType type, const std::string& s
   if (game_artwork.empty())
   {
     discord_presence.largeImageKey = "dolphin_logo";
-    discord_presence.largeImageText = "Dolphin Emulator";
+    discord_presence.largeImageText = "Dolphin Extra";
   }
   else
   {

@@ -7,7 +7,7 @@
 #include <QUrl>
 #include <QWidget>
 #include <chrono>
-#include "Common/BetterWiiMenu.h"
+#include "Common/DolphinExtra.h"
 #include "Common/HttpRequest.h"
 #include "UICommon/ForkRelease.h"
 
@@ -25,26 +25,13 @@ Updater::Updater(QWidget* parent, std::string track, std::string) : m_enabled(!t
         QMessageBox::warning(parent, tr("Fork update check"), error);
       return;
     }
-    const auto remote = BetterWiiMenu::ParseVersion(tag.toStdString());
-    const auto current = BetterWiiMenu::ParseVersion(BetterWiiMenu::VERSION);
-    if (!remote || !current)
-      return;
-    if (*remote > *current)
-    {
-      QMessageBox box(QMessageBox::Information, tr("Better Wii Menu DE update"),
-                      tr("Better Wii Menu DE %1 is available.\nYou are running %2.\n\n"
-                         "Open the fork's releases page to download it?")
-                          .arg(tag, QString::fromLatin1(BetterWiiMenu::VERSION)),
-                      QMessageBox::Yes | QMessageBox::No, parent);
-      box.setTextFormat(Qt::PlainText);
-      if (box.exec() == QMessageBox::Yes)
-        QDesktopServices::openUrl(QUrl(QString::fromLatin1(BetterWiiMenu::RELEASES_URL)));
-    }
-    else if (m_manual)
-      QMessageBox::information(parent, tr("Fork update check"),
-                               tr("No newer stable Better Wii Menu DE release is available.\n"
-                                  "This build: %1; latest published release: %2.")
-                                   .arg(QString::fromLatin1(BetterWiiMenu::VERSION), tag));
+    QMessageBox box(QMessageBox::Information, tr("Dolphin Extra release"),
+                    tr("Latest stable Dolphin Extra release: %1.\n\nOpen the releases page?")
+                        .arg(tag),
+                    QMessageBox::Yes | QMessageBox::No, parent);
+    box.setTextFormat(Qt::PlainText);
+    if (box.exec() == QMessageBox::Yes)
+      QDesktopServices::openUrl(QUrl(QString::fromLatin1(DolphinExtra::RELEASES_URL)));
   });
 }
 void Updater::CheckForUpdate()
@@ -60,8 +47,8 @@ void Updater::run()
     return !isInterruptionRequested() && downloaded < 1024 * 1024;
   });
   auto response =
-      request.Get(BetterWiiMenu::RELEASES_API, {{"Accept", "application/vnd.github+json"},
-                                                {"User-Agent", "Better-Wii-Menu-DE"}});
+      request.Get(DolphinExtra::RELEASES_API, {{"Accept", "application/vnd.github+json"},
+                                                {"User-Agent", "Dolphin-Extra"}});
   if (!response)
   {
     emit Result({},

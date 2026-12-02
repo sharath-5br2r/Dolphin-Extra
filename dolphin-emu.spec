@@ -1,14 +1,21 @@
 %global debug_package %{nil}
 
-Name:           dolphin-emu
+Name:           dolphin-extra
 Version:        %(t=$(git -C %{_sourcedir} tag --list '[0-9][0-9][0-9][0-9]' --sort=-v:refname | head -n1); echo "${t:-2609}.$(git -C %{_sourcedir} rev-list --count ${t:-2609}..HEAD)")
 Release:        1%{?dist}
-Summary:        GameCube / Wii / Triforce emulator
+Summary:        Dolphin Extra GameCube / Wii / Triforce emulator
 
 License:        GPL-2.0-or-later
-URL:            https://dolphin-emu.org/
+URL:            https://github.com/sharath-5br2r/Dolphin-Extra
 
 Requires:       %{name}-data = %{version}-%{release}
+%if 0%{?suse_version}
+Requires:       kvantum-qt6
+Requires:       breeze6-style
+%else
+Requires:       kvantum-qt6
+Requires:       plasma-breeze-qt6
+%endif
 
 Provides:       bundled(expr)
 Provides:       bundled(FatFs)
@@ -100,8 +107,7 @@ BuildRequires:  mesa-libGL-devel
 %endif
 
 %description
-Dolphin is an emulator for two recent Nintendo video game consoles:
-the GameCube and the Wii.
+Dolphin Extra is an unofficial Dolphin fork for GameCube and Wii emulation.
 
 %package data
 Summary:        Data files for %{name}
@@ -155,5 +161,5 @@ DESTDIR=%{buildroot} cmake --install %{_builddir}/build
 %{_bindir}/dolphin-tool
 
 %changelog
-* Wed Nov 25 2026 Sharath <sharath@localhost> - 2603-1
-- Initial Linux RPM spec for Dolphin-Extra
+* Wed Dec 02 2026 Sharath - 2609-1
+- Package Dolphin Extra with Kvantum and Breeze Qt 6 styles.

@@ -481,10 +481,10 @@ void SetUserDirectory(std::string custom_path)
 #ifdef _WIN32
   if (!local && appdata_found)
   {
-    const std::string fork_path = TStrToUTF8(appdata.get()) + DIR_SEP "Better Wii Menu DE";
+    const std::string fork_path = TStrToUTF8(appdata.get()) + DIR_SEP "Dolphin Extra";
     std::string error;
     if (PrepareForkProfile(user_path, fork_path, &error) == ForkProfileResult::Failed)
-      throw std::runtime_error("Better Wii Menu DE profile import failed: " + error);
+      throw std::runtime_error("Dolphin Extra profile import failed: " + error);
     user_path = fork_path + DIR_SEP;
   }
 #endif

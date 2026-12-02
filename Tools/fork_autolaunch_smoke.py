@@ -61,7 +61,7 @@ class Session:
         self.process = subprocess.Popen([str(exe), "-u", str(profile), *extra])
         self.app = Application(backend="uia").connect(process=self.process.pid, timeout=30)
         self.main = wait_for(lambda: next((h for h, title in self.windows()
-                                         if title.startswith("Better Wii Menu DE") and
+                                         if title.startswith("Dolphin Extra") and
                                          not win32gui.GetWindow(h, win32con.GW_OWNER)), None))
 
     def windows(self):
