@@ -3,7 +3,13 @@
 #
 cmake_minimum_required(VERSION 3.25...4.2.1)
 
+cmake_policy(SET CMP0079 NEW) # let targets link across directory boundaries
 cmake_policy(SET CMP0080 OLD) # allow using BundleUtilities at configure time
+if (POLICY CMP0117)
+  cmake_policy(SET CMP0091 NEW) # MSVC runtime library flags use an abstraction
+  cmake_policy(SET CMP0092 NEW) # MSVC warning flags are not added to CMAKE_CXX_FLAGS
+  cmake_policy(SET CMP0117 NEW) # MSVC RTTI flag will not be added by default
+endif()
 
 # Minimum OS X version.
 # This is inserted into the Info.plist as well.

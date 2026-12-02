@@ -41,6 +41,7 @@ CMakeLists.txt.user
 *.kdev4
 # Ignore IDEA/Clion files/dirs
 .idea/
+/Source/.idea/
 # Ignore Visual Studio Code's working dir
 /.vscode/
 # Ignore flatpak-builder's cache dir
@@ -53,3 +54,7 @@ CMakeLists.txt.user
 CMakeUserPresets.json
 # Ignore FetchContent source directory
 .FetchContent/
+
+/Source/Core/DolphinQt/hack_config.ini
+/Source/Core/DolphinQt/.sav
+/cmake-build*/

@@ -4,6 +4,7 @@
 #ifdef _WIN32
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <windows.h>
@@ -25,6 +26,7 @@
 #include "Common/CommonPaths.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
+#include "Common/HttpRequest.h"
 #include "Common/MsgHandler.h"
 #include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
@@ -35,6 +37,7 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/System.h"
+#include "Core/PrimeHack/HackConfig.h"
 
 #include "DolphinQt/Host.h"
 #include "DolphinQt/MainWindow.h"
@@ -316,6 +319,20 @@ try
           static_cast<const char*>(options.get("movie")),
           !Settings::Instance().IsBatchModeEnabled() &&
               (options.is_set("big_picture") || Config::Get(Config::MAIN_START_BIG_PICTURE))};
+
+      if (!Config::Get(Config::PRIMEHACK_INITIAL_RUN))
+      {
+        ModalMessageBox::primehack_initialrun(&win);
+        Config::SetBase(Config::PRIMEHACK_INITIAL_RUN, true);
+      }
+
+      std::thread([] {
+        Common::HttpRequest motd_req;
+        const auto response = motd_req.Get(
+            "https://gist.githubusercontent.com/shiiion/366c2421f650d456ddfb3803c06b49fd/raw/");
+        if (response)
+          prime::SetMotd(std::string(response->begin(), response->end()));
+      }).detach();
 
       if (open_controller_settings)
       {

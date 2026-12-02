@@ -156,6 +156,9 @@ signals:
   // PrimeHack
   void ModLoaderToggled(bool on);
 
+  // Mod Loader
+  void OpenCVarsMenu();
+
 private:
   void OnEmulationStateChanged(Core::State state);
   void OnConfigChanged();
@@ -174,12 +177,13 @@ private:
   void AddShowRegionsMenu();
 
   void AddOptionsMenu();
-  void AddPrimeHackMenu();
   void AddToolsMenu();
   void AddHelpMenu();
   void AddMovieMenu();
   void AddJITMenu();
   void AddSymbolsMenu();
+  void AddModLoaderMenu();
+  void AddPrimeHackMenu();
 
   void RebuildPrimeModMenus();
 
