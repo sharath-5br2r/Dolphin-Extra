@@ -19,28 +19,52 @@ jobs:
         include:
           - arch: x86_64
             runner: windows-2025-vs2026
+            preset: x64
+            march_flag: ""
+            bin_dir: x64
             vcvars_arch: x64
             qt_arch: win64_msvc2022_64
-            bin_dir: x64
             vc_redist_arch: x64
-            configure_cmd: 'cmake --preset ninja-release-x64 -DENABLE_AUTOUPDATE=ON -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"'
-            build_cmd: 'cmake --build --preset ninja-build-release-x64 --target dolphin-emu'
           - arch: x86_64-v3
             runner: windows-2025-vs2026
+            preset: x64
+            march_flag: "-clang:-march=x86-64-v3"
+            bin_dir: x64
             vcvars_arch: x64
             qt_arch: win64_msvc2022_64
-            bin_dir: x64
             vc_redist_arch: x64
-            configure_cmd: 'cmake --preset ninja-release-x64 -DENABLE_AUTOUPDATE=ON -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error -clang:-march=x86-64-v3" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error -clang:-march=x86-64-v3" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"'
-            build_cmd: 'cmake --build --preset ninja-build-release-x64 --target dolphin-emu'
+          - arch: x86_64-zen2
+            runner: windows-2025-vs2026
+            preset: x64
+            march_flag: "-clang:-march=znver2"
+            bin_dir: x64
+            vcvars_arch: x64
+            qt_arch: win64_msvc2022_64
+            vc_redist_arch: x64
+          - arch: x86_64-zen4
+            runner: windows-2025-vs2026
+            preset: x64
+            march_flag: "-clang:-march=znver4"
+            bin_dir: x64
+            vcvars_arch: x64
+            qt_arch: win64_msvc2022_64
+            vc_redist_arch: x64
+          - arch: x86_64-arrowlake
+            runner: windows-2025-vs2026
+            preset: x64
+            march_flag: "-clang:-march=arrowlake"
+            bin_dir: x64
+            vcvars_arch: x64
+            qt_arch: win64_msvc2022_64
+            vc_redist_arch: x64
           - arch: arm64
             runner: windows-11-arm
+            preset: arm64
+            march_flag: ""
+            bin_dir: ARM64
             vcvars_arch: arm64
             qt_arch: win64_msvc2022_arm64
-            bin_dir: ARM64
             vc_redist_arch: arm64
-            configure_cmd: 'cmake --preset ninja-release-arm64 -DENABLE_AUTOUPDATE=ON -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"'
-            build_cmd: 'cmake --build --preset ninja-build-release-arm64 --target dolphin-emu'
     env:
       CMAKE_C_COMPILER_LAUNCHER: "ccache"
       CMAKE_CXX_COMPILER_LAUNCHER: "ccache"
@@ -108,8 +132,8 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`vswhere -latest -property installationPath`) do set VS_PATH=%%i
           call "%VS_PATH%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.vcvars_arch }}
-          ${{ matrix.configure_cmd }}
-          ${{ matrix.build_cmd }}
+          cmake --preset ninja-release-${{ matrix.preset }} -DENABLE_AUTOUPDATE=ON -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"
+          cmake --build --preset ninja-build-release-${{ matrix.preset }} --target dolphin-emu
 
       - name: "Prepare Windows Artifact Structure"
         shell: powershell
