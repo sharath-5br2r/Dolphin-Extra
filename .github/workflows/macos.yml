@@ -92,6 +92,8 @@ jobs:
                 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
                 -DCMAKE_PREFIX_PATH="$HOME/moltenvk;${{ env.Qt6_DIR }}" \
                 -DCMAKE_BUILD_TYPE=Release \
+                -DENABLE_AUTOUPDATE=ON \
+                -DDOLPHIN_RELEASE_BUILD=ON \
                 -DUSE_BUNDLED_MOLTENVK=OFF \
                 -DMACOS_CODE_SIGNING=OFF \
                 -DPOSTPROCESS_BUNDLE=ON \
@@ -110,7 +112,7 @@ jobs:
         working-directory: build
         run: |
           ccache -z
-          ninja dolphin-emu
+          ninja dolphin-emu build_final_bundle
           ccache -s
 
       - name: Upload slice artifact
@@ -181,6 +183,8 @@ jobs:
                 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
                 -DCMAKE_PREFIX_PATH="$HOME/moltenvk;${{ env.Qt6_DIR }}" \
                 -DCMAKE_BUILD_TYPE=Release \
+                -DENABLE_AUTOUPDATE=ON \
+                -DDOLPHIN_RELEASE_BUILD=ON \
                 -DUSE_BUNDLED_MOLTENVK=OFF \
                 -DMACOS_CODE_SIGNING=OFF \
                 -DPOSTPROCESS_BUNDLE=ON \
@@ -194,7 +198,7 @@ jobs:
                 -DBUILD_RUST_LIBS=OFF \
                 -GNinja \
                 -B build .
-          cd build && ninja dolphin-emu
+          cd build && ninja dolphin-emu build_final_bundle
 
       - name: Download x86_64 slice
         uses: actions/download-artifact@v4
@@ -213,22 +217,21 @@ jobs:
           lipo -create slices/x86_64/DolphinQt \
                        slices/arm64/DolphinQt \
                        -o dolphin-universal
-          mv dolphin-universal build/Binaries/DolphinQt.app/Contents/MacOS/DolphinQt
+          mv dolphin-universal build/Binaries/Dolphin.app/Contents/MacOS/Dolphin
 
       - name: Prepare Build Artifacts
         id: create-artifact
         run: |
           VERSION="${{ inputs.version }}"
-          APPNAME="dolphin-extra-macos-${VERSION}-universal"
-          mv build/Binaries/DolphinQt.app "${APPNAME}.app"
-          tar --options xz:compression-level=9 -cvJf "${APPNAME}.tar.xz" "${APPNAME}.app"
+          ARCHIVE_NAME="dolphin-extra-${VERSION}-macos-universal"
+          ditto -c -k --sequesterRsrc --keepParent build/Binaries/Dolphin.app "${ARCHIVE_NAME}.zip"
           mkdir -p artifact
-          mv "${APPNAME}.tar.xz" artifact/
-          echo "name=$APPNAME" >> "$GITHUB_OUTPUT"
+          mv "${ARCHIVE_NAME}.zip" artifact/
+          echo "name=$ARCHIVE_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-universal-build
-          path: "./artifact/*.tar.xz"
+          path: "./artifact/*.zip"
           retention-days: 1

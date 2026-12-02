@@ -9,14 +9,6 @@ License:        GPL-2.0-or-later
 URL:            https://github.com/sharath-5br2r/Dolphin-Extra
 
 Requires:       %{name}-data = %{version}-%{release}
-%if 0%{?suse_version}
-Requires:       kvantum-qt6
-Requires:       breeze6-style
-%else
-Requires:       kvantum-qt6
-Requires:       plasma-breeze-qt6
-%endif
-
 Provides:       bundled(expr)
 Provides:       bundled(FatFs)
 Provides:       bundled(FreeSurround)
@@ -131,6 +123,7 @@ cmake -S %{_sourcedir} -B %{_builddir}/build -G Ninja \
   -DCMAKE_INSTALL_PREFIX=%{_prefix} \
   -DCMAKE_C_COMPILER=clang \
   -DCMAKE_CXX_COMPILER=clang++ \
+  -DENABLE_AUTOUPDATE=OFF \
   -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld" \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache \
   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -159,7 +152,3 @@ DESTDIR=%{buildroot} cmake --install %{_builddir}/build
 %files tool
 %license COPYING LICENSES/
 %{_bindir}/dolphin-tool
-
-%changelog
-* Wed Dec 02 2026 Sharath - 2609-1
-- Package Dolphin Extra with Kvantum and Breeze Qt 6 styles.

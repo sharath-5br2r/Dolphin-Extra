@@ -107,6 +107,29 @@ jobs:
           ninja
           ninja install
 
+      - name: Build Kvantum and Breeze Qt 6 styles
+        run: |
+          set -euxo pipefail
+          sudo apt-get install -y extra-cmake-modules libkf6config-dev libkf6coreaddons-dev \
+            libkf6guiaddons-dev libkf6windowsystem-dev libkf6i18n-dev libkf6widgetsaddons-dev \
+            libkf6iconthemes-dev libkf6style-dev libkf6colorscheme-dev libkf6kcmutils-dev
+          mkdir -p "$GITHUB_WORKSPACE/style-prefix"
+
+          git clone --depth 1 --branch master https://github.com/tsujan/Kvantum.git /tmp/Kvantum
+          cmake -S /tmp/Kvantum/Kvantum -B /tmp/Kvantum/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
+          cmake --build /tmp/Kvantum/build --parallel 2
+          cmake --install /tmp/Kvantum/build
+
+          git clone --depth 1 --branch master https://github.com/KDE/breeze.git /tmp/breeze
+          cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DBUILD_TESTING=OFF -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
+            -DWITH_QT5=OFF -DCMAKE_CXX_FLAGS=-Wno-error=shadow
+          cmake --build /tmp/breeze/build --parallel 2
+          cmake --install /tmp/breeze/build
+
       - name: Package Dolphin-AppImage
         run: |
           ARCH="${{ matrix.arch }}"
@@ -124,6 +147,7 @@ jobs:
           cd $GITHUB_WORKSPACE
           mkdir -p squashfs-root
           cp -a build/install/usr $GITHUB_WORKSPACE/squashfs-root/
+          cp -a style-prefix/. "$GITHUB_WORKSPACE/squashfs-root/usr/"
           if [ -f Data/dolphin-emu.svg ]; then
             cp Data/dolphin-emu.svg ./squashfs-root/dolphin-emu.svg
           fi

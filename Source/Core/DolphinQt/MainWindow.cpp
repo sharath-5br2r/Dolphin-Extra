@@ -30,8 +30,6 @@
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QMessageBox>
-#include <QByteArray>
-#include <QJsonDocument>
 
 #include <fmt/format.h>
 
@@ -64,8 +62,6 @@
 #include "Common/ScopeGuard.h"
 #include "Common/Version.h"
 #include "Common/WindowSystemInfo.h"
-#include "Common/HttpRequest.h"
-#include "Common/scmrev.h"
 #include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 
@@ -147,8 +143,6 @@
 #include "DolphinQt/NetPlay/NetPlayBrowser.h"
 #include "DolphinQt/NetPlay/NetPlayDialog.h"
 #include "DolphinQt/NetPlay/NetPlaySetupDialog.h"
-#include "DolphinQt/UpdaterDialogs/InstallUpdateDialog.h"
-#include "DolphinQt/UpdaterDialogs/UpdateDialog.h"
 #include "DolphinQt/QtUtils/DolphinFileDialog.h"
 #include "DolphinQt/QtUtils/FileOpenEventFilter.h"
 #include "DolphinQt/QtUtils/MenuFontFallbacks.h"
@@ -525,10 +519,6 @@ MainWindow::MainWindow(Core::System& system, std::unique_ptr<BootParameters> boo
   InitCoreCallbacks();
 
   NetPlayInit();
-
-#ifdef SHOW_UPDATER
-  CheckForUpdatesAuto();
-#endif  // SHOW_UPDATER
 
 #ifdef USE_RETRO_ACHIEVEMENTS
   AchievementManager::GetInstance().Init(reinterpret_cast<void*>(winId()));
@@ -3307,77 +3297,14 @@ void MainWindow::ShowAboutDialog()
   about.exec();
 }
 
-// P+ change: New updater; credit to RainbowTabitha and the Mario Party Netplay team for the base code!
-
 #ifdef SHOW_UPDATER
 void MainWindow::ShowUpdateDialog()
 {
-    Common::HttpRequest httpRequest;
-
-    // Make the GET request
-    auto response = httpRequest.Get("https://api.github.com/repos/sharath-5br2r/Dolphin-Extra/releases/latest");
-
-    if (response)
-    {
-        // Access the underlying vector and convert it to QByteArray
-        QByteArray responseData(reinterpret_cast<const char*>(response->data()), response->size());
-
-        // Parse the JSON response
-        QJsonDocument jsonDoc = QJsonDocument::fromJson(responseData);
-        QJsonObject jsonObject = jsonDoc.object();
-      
-        QString currentVersion = QString::fromStdString(SCM_DESC_STR);
-        QString latestVersion = jsonObject.value(QStringLiteral("tag_name")).toString();
-
-        if (currentVersion != latestVersion)
-        {
-          // Create and show the UpdateDialog with the fetched data
-          bool forced = false; // Set this based on your logic
-          UserInterface::Dialog::UpdateDialog updater(this, jsonObject, forced);
-          updater.exec();
-        } else {
-          QMessageBox::information(this, tr("Info"), tr("You are already up to date."));
-        }
-    }
-    else
-    {
-        // Handle error
-        QMessageBox::critical(this, tr("Error"), tr("Failed to fetch update information."));
-    }
-}
-
-void MainWindow::CheckForUpdatesAuto()
-{
-    Common::HttpRequest httpRequest;
-
-    // Make the GET request
-    auto response = httpRequest.Get("https://api.github.com/repos/sharath-5br2r/Dolphin-Extra/releases/latest");
-
-    if (response)
-    {
-        // Access the underlying vector and convert it to QByteArray
-        QByteArray responseData(reinterpret_cast<const char*>(response->data()), response->size());
-
-        // Parse the JSON response
-        QJsonDocument jsonDoc = QJsonDocument::fromJson(responseData);
-        QJsonObject jsonObject = jsonDoc.object();
-      
-        QString currentVersion = QString::fromStdString(SCM_DESC_STR);
-        QString latestVersion = jsonObject.value(QStringLiteral("tag_name")).toString();
-
-        if (currentVersion != latestVersion)
-        {
-          // Create and show the UpdateDialog with the fetched data
-          bool forced = false; // Set this based on your logic
-          UserInterface::Dialog::UpdateDialog updater(this, jsonObject, forced);
-          updater.exec();
-        }
-    }
-    else
-    {
-        // Handle error
-        QMessageBox::critical(this, tr("Error"), tr("Failed to fetch update information."));
-    }
+  auto* updater = new Updater(this, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
+                              Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE),
+                              Config::Get(Config::MAIN_AUTOUPDATE_SKIPPED_VERSION),
+                              AutoUpdateChecker::CheckType::Manual);
+  updater->start();
 }
 #endif  // SHOW_UPDATER
 

@@ -362,3 +362,35 @@ TEST_F(ConfigBinderRoundTripTest, EveryWidgetTypeRefreshesWithoutWritingBack)
   EXPECT_FALSE(layer.Exists(TEST_INT.GetLocation()));
   EXPECT_FALSE(layer.Exists(TEST_STRING.GetLocation()));
 }
+
+TEST_F(ConfigBinderRoundTripTest, SetStringChoiceOptionsRefreshesSelectionWithoutWritingConfig)
+{
+  Config::SetBase(TEST_STRING, "dev-b");
+  QComboBox combo;
+
+  const std::vector<std::pair<QString, QString>> initial_options{
+      {QStringLiteral("Default"), QStringLiteral("")}};
+  ConfigWidget::BindStringChoice(&combo, TEST_STRING, initial_options);
+  EXPECT_EQ(combo.currentIndex(), -1);
+  EXPECT_EQ(Config::Get(TEST_STRING), "dev-b");
+
+  const std::vector<std::pair<QString, QString>> populated_options{
+      {QStringLiteral("Default"), QStringLiteral("")},
+      {QStringLiteral("Device B"), QStringLiteral("dev-b")},
+      {QStringLiteral("Device C"), QStringLiteral("dev-c")}};
+  ConfigWidget::SetStringChoiceOptions(&combo, populated_options);
+  EXPECT_EQ(combo.count(), 3);
+  EXPECT_EQ(combo.currentIndex(), 1);
+  EXPECT_EQ(Config::Get(TEST_STRING), "dev-b");
+
+  // Removing the active device clears the selection without clobbering the stored config.
+  ConfigWidget::SetStringChoiceOptions(&combo, initial_options);
+  EXPECT_EQ(combo.count(), 1);
+  EXPECT_EQ(combo.currentIndex(), -1);
+  EXPECT_EQ(Config::Get(TEST_STRING), "dev-b");
+
+  // Subsequent user selection still writes through to config.
+  ConfigWidget::SetStringChoiceOptions(&combo, populated_options);
+  combo.setCurrentIndex(2);
+  EXPECT_EQ(Config::Get(TEST_STRING), "dev-c");
+}

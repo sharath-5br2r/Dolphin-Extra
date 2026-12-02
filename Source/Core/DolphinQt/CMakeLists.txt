@@ -237,6 +237,9 @@ add_executable(dolphin-emu
   Config/Graphics/HacksWidget.cpp
   Config/Graphics/HacksWidget.h
   Config/Graphics/HacksWidget.ui
+  Config/Graphics/ShaderPackDownloadDialog.cpp
+  Config/Graphics/ShaderPackDownloadDialog.h
+  Config/Graphics/ShaderPackDownloadDialog.ui
   Config/Graphics/ShaderParametersDialog.cpp
   Config/Graphics/ShaderParametersDialog.h
   Config/Graphics/ShaderPresetPickerDialog.cpp
@@ -627,6 +630,10 @@ add_executable(dolphin-emu
   WiiUpdate.cpp
   WiiUpdate.h
 )
+
+if (ENABLE_AUTOUPDATE)
+  target_compile_definitions(dolphin-emu PRIVATE SHOW_UPDATER)
+endif()
 
 if (NOT WIN32)
   target_sources(dolphin-emu PRIVATE

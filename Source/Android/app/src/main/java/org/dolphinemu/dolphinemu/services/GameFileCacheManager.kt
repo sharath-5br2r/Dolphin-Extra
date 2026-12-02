@@ -19,6 +19,8 @@ import org.dolphinemu.dolphinemu.model.GameFile
 import org.dolphinemu.dolphinemu.model.GameFileCache
 import org.dolphinemu.dolphinemu.model.TitleDatabase
 import org.dolphinemu.dolphinemu.model.GameListDiscGroups
+import org.dolphinemu.dolphinemu.model.GameListDiscGroups
+import org.dolphinemu.dolphinemu.model.TitleDatabase
 import org.dolphinemu.dolphinemu.ui.platform.Platform
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
@@ -37,6 +39,7 @@ object GameFileCacheManager {
         emptyList(), GameFile::getPath, GameFile::getDiscNumber
     )
     private var collapseMultiDiscGames = false
+    private var titleDatabase = AtomicReference<TitleDatabase>(null)
     private var firstLoadDone = false
     private var recursiveScanEnabled = false
 
@@ -263,7 +266,7 @@ object GameFileCacheManager {
         rescanInProgress.value = false
     }
 
-    private fun updateGameFileArray() {
+    private suspend fun updateGameFileArray() {
         val gameFilesTemp = gameFileCache!!.getAllGames()
         val titleDatabase = titleDatabase.get()
         Arrays.sort(gameFilesTemp) { lhs, rhs ->
@@ -273,7 +276,7 @@ object GameFileCacheManager {
             indices.map { gameFilesTemp[it] }
         }
         val snapshot = GameListDiscGroups(groups, GameFile::getPath, GameFile::getDiscNumber)
-        Handler(Looper.getMainLooper()).post {
+        withContext(Dispatchers.Main) {
             // Publish membership and both views together. NetPlay/disc changes keep the full cache.
             discGroups = snapshot
             gameFiles.value = gameFilesTemp

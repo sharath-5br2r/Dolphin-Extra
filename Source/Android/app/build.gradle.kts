@@ -48,10 +48,15 @@ android {
         versionName = getGitVersion()
 
         applicationId = "org.dolphinemu.dolphinemu"
-        resValue("string", "app_name_suffixed", "Dolphin Emulator")
+        resValue("string", "app_name_suffixed", "Dolphin Extra")
 
         buildConfigField("String", "GIT_HASH", "\"${getGitHash()}\"")
         buildConfigField("String", "BRANCH", "\"${getBranch()}\"")
+        buildConfigField(
+            "String",
+            "UPDATE_API",
+            "\"https://api.github.com/repos/sharath-5br2r/Dolphin-Extra\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -77,6 +82,12 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
 
+            resValue("string", "app_name_suffixed", "Dolphin Extra")
+            buildConfigField(
+                "boolean",
+                "CAN_SELF_UPDATE",
+                (project.findProperty("dolphin.releaseUpdate") == "true").toString()
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -88,6 +99,9 @@ android {
         // Signed by debug key disallowing distribution on Play Store.
         // Attaches "debug" suffix to version name, allowing side-by-side installation.
         debug {
+            resValue("string", "app_name_suffixed", "Dolphin Extra Debug")
+            buildConfigField("boolean", "CAN_SELF_UPDATE", "false")
+            applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true
         }

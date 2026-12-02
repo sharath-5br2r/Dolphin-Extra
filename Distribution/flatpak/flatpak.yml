@@ -96,6 +96,40 @@ modules:
         url: https://github.com/Unrud/xdg-screensaver-shim/archive/0.0.2.tar.gz
         sha256: 0ed2a69fe6ee6cbffd2fe16f85116db737f17fb1e79bfb812d893cf15c728399
 
+  # Bundle the Qt 6 Kvantum style and its default themes in /app.
+  - name: kvantum
+    buildsystem: cmake-ninja
+    subdir: Kvantum
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DENABLE_QT5=OFF
+      - -DWITHOUT_KF=ON
+      - -DWITHOUT_X11=ON
+    sources:
+      - type: git
+        url: https://github.com/tsujan/Kvantum.git
+        branch: master
+    cleanup:
+      - /share/applications/kvantum*
+      - /share/icons
+      - /share/locale
+
+  # Bundle the Qt 6 Breeze style in /app.
+  - name: breeze
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_TESTING=OFF
+      - -DWITH_DECORATIONS=OFF
+      - -DWITH_WALLPAPERS=OFF
+      - -DWITH_QT5=OFF
+    sources:
+      - type: git
+        url: https://github.com/KDE/breeze.git
+        branch: master
+    cleanup:
+      - /share/locale
+
   - name: dolphin-emu
     buildsystem: cmake-ninja
     config-opts:

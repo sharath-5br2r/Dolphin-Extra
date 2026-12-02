@@ -4,26 +4,16 @@
 #include "DolphinQt/Config/Graphics/EnhancementsWidget.h"
 
 #include <array>
-#include <atomic>
-#include <future>
 #include <memory>
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QEventLoop>
-#include <QInputDialog>
 #include <QLineEdit>
-#include <QMenu>
-#include <QMessageBox>
-#include <QPointer>
-#include <QProgressDialog>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QTimer>
 
 #include "Common/CommonTypes.h"
-#include "Common/FileUtil.h"
 
 #include "Core/Config/GraphicsSettings.h"
 #include "Core/Config/MainSettings.h"
@@ -32,14 +22,12 @@
 #include "DolphinQt/Config/Binder/SharedSettings.h"
 #include "DolphinQt/Config/GameConfigWidget.h"
 #include "DolphinQt/Config/Graphics/GraphicsPane.h"
+#include "DolphinQt/Config/Graphics/ShaderPackDownloadDialog.h"
 #include "DolphinQt/Config/Graphics/ShaderParametersDialog.h"
 #include "DolphinQt/Config/Graphics/ShaderPresetPickerDialog.h"
 
 #include "VideoCommon/PostProcessing/LibrashaderLoader.h"
 #include "VideoCommon/PostProcessing/PostProcessingConfig.h"
-#include "VideoCommon/PostProcessing/RetroCrisisInstall.h"
-#include "VideoCommon/PostProcessing/ShaderPackDownload.h"
-#include "VideoCommon/PostProcessing/ShaderPackSource.h"
 #include "VideoCommon/VideoBackendBase.h"
 #include "VideoCommon/VideoCommon.h"
 #include "VideoCommon/VideoConfig.h"
@@ -269,31 +257,8 @@ void EnhancementsWidget::ConnectWidgets()
     UpdateParametersButtonState();
   });
 
-  // Convert download button to menu
-  auto* const menu = new QMenu(this);
-  for (const VideoCommon::ShaderPackSource& source : VideoCommon::GetShaderPackSources())
-  {
-    const std::string id = source.id;
-    QAction* const action = menu->addAction(QString::fromStdString(source.display_name));
-    if (id == "retrocrisis")
-    {
-      connect(action, &QAction::triggered, this, [this, id] {
-        QStringList profiles;
-        for (const std::string& profile : VideoCommon::GetRetroCrisisProfiles())
-          profiles << QString::fromStdString(profile);
-        bool ok = false;
-        const QString profile = QInputDialog::getItem(this, tr("Choose a display profile"),
-                                                      tr("Profile:"), profiles, 0, false, &ok);
-        if (ok)
-          DownloadShaderPack(id, profile.toStdString());
-      });
-    }
-    else
-    {
-      connect(action, &QAction::triggered, this, [this, id] { DownloadShaderPack(id, ""); });
-    }
-  }
-  m_ui->downloadShaderPackButton->setMenu(menu);
+  connect(m_ui->downloadShaderPackButton, &QPushButton::clicked, this,
+          &EnhancementsWidget::OpenShaderPackDownloadDialog);
 }
 
 std::string EnhancementsWidget::CurrentShaderPreset() const
@@ -643,124 +608,8 @@ void EnhancementsWidget::AddDescriptions()
   ConfigWidget::SetDescription(m_ui->swapEyesCheckBox, {}, tr(TR_3D_SWAP_EYES_DESCRIPTION));
 }
 
-void EnhancementsWidget::DownloadShaderPack(const std::string& pack_id, const std::string& profile)
+void EnhancementsWidget::OpenShaderPackDownloadDialog()
 {
-  // Parented to `this` for window modality, and heap-allocated because of that parenting: ~QObject
-  // deletes its children, so a stack-allocated child would be `delete`d at a stack address if this
-  // widget were destroyed while the nested event loop below is spinning.
-  auto* const progress =
-      new QProgressDialog(tr("Downloading slang shader pack…"), tr("Cancel"), 0, 100, this);
-  progress->setWindowModality(Qt::WindowModal);
-  progress->setMinimumDuration(0);
-  progress->setValue(0);
-
-  // Both directions of worker traffic go through this shared, refcounted state -- percent out,
-  // cancellation in -- so the worker holds no pointer into this stack frame and none to a QObject.
-  // QWidget state may only be touched on the GUI thread anyway, and the dialog is a child of
-  // `this`, which can be destroyed while the worker is still running.
-  struct DownloadState
-  {
-    std::atomic<int> percent{0};
-    std::atomic<bool> canceled{false};
-  };
-  const auto state = std::make_shared<DownloadState>();
-
-  connect(progress, &QProgressDialog::canceled, progress, [state] { state->canceled = true; });
-
-  // Progress is polled on the GUI thread rather than pushed from the worker, because pushing
-  // needs a pointer to the dialog on the worker side. The re-entrancy guard is the QTBUG-10561
-  // one: a modal QProgressDialog::setValue() spins the event loop, which can dispatch the next
-  // timeout inside it.
-  //
-  // QtUtils/ParallelProgressDialog::SetValueSlot has that same guard under that same bug number and
-  // seven other DolphinQt sites use it, so this near-duplicate is a decision, not an oversight:
-  // that class holds its QProgressDialog *by value* while handing the caller's widget to it as a
-  // parent, so ~QWidget would `delete` a member address. Heap-allocating the dialog is precisely
-  // what makes this function survive `this` being destroyed mid-download, and adopting the wrapper
-  // would trade that away to save the five lines below.
-  //
-  // `progress` is captured raw here while the post-loop code goes through a QPointer, deliberately:
-  // the connection's context object is `progress` itself, so this lambda cannot be invoked after
-  // the dialog is gone, and the one hazard a null test could not answer anyway -- `this` being
-  // destroyed inside setValue()'s nested dispatch, which deletes `progress` as one of its children
-  // -- is not visible to a check made before the call. The post-loop code needs the QPointer
-  // because nothing scopes it to the dialog's lifetime.
-  auto* const poll = new QTimer(progress);
-  connect(poll, &QTimer::timeout, progress, [progress, state, setting = false]() mutable {
-    if (setting)
-      return;
-    setting = true;
-    progress->setValue(state->percent);
-    setting = false;
-  });
-  poll->start(100);
-
-  const auto on_progress = [state](s64 downloaded, s64 total) -> bool {
-    state->percent = total > 0 ? static_cast<int>((downloaded * 100) / total) : 0;
-    return !state->canceled;
-  };
-
-  const std::string dest_root = File::GetUserPath(D_SHADERS_IDX);
-  QEventLoop loop;
-  // A nested event loop can outlive the object that started it. Stop dispatching events through a
-  // destroyed widget, and re-check below before touching `this` or its children again.
-  const QPointer<EnhancementsWidget> self(this);
-  connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
-  // std::async rather than QtConcurrent::run: the Qt subset vendored for the Windows build
-  // (Externals/Qt) ships Core, Gui, Svg, SvgWidgets and Widgets only, so QtConcurrent is not
-  // available there -- and DolphinQt never linked Qt6::Concurrent in the first place, so the macOS
-  // build was relying on a header that happened to be in the same prefix. ConvertDialog.cpp already
-  // drives its background conversions this way.
-  //
-  // The worker wakes the loop by posting to it rather than by emitting a signal, which is what
-  // QFutureWatcher::finished did for us before. Posting to a stack-local QEventLoop is safe for the
-  // same reason that was: the post always happens before DownloadShaderPackById returns, so `loop`
-  // is still alive when it is made, and ~QObject purges any event still undelivered by the time the
-  // loop goes out of scope below.
-  std::future<VideoCommon::ShaderPackDownloadResult> future =
-      std::async(std::launch::async, [pack_id, dest_root, on_progress, profile, &loop] {
-        VideoCommon::ShaderPackDownloadResult result =
-            VideoCommon::DownloadShaderPackById(pack_id, dest_root, on_progress, profile);
-        QMetaObject::invokeMethod(&loop, &QEventLoop::quit, Qt::QueuedConnection);
-        return result;
-      });
-  loop.exec();
-
-  // `future` and `loop` are locals, so the worker has to be finished before this returns, and
-  // future.get() is the only thing that guarantees it. loop.exec() returning does not:
-  // QCoreApplication::exit() sets quitNow, which unwinds every loop in the thread's stack of them,
-  // nested ones included, and the destroyed() connection above exits this one deliberately.
-  // get() blocks until the worker completes on all three paths -- so if nothing is left to show
-  // the answer to, ask the worker to stop rather than making teardown wait out a whole download.
-  if (self)
-  {
-    // stop() before close(): closing a dialog does not stop a timer that happens to be its child,
-    // and the deleteLater() below is posted at *this* loop level, so it is not dispatched inside
-    // the nested loop of the QMessageBox that follows. Without this the poll would keep firing
-    // setValue() on the hidden dialog for as long as that message box is up.
-    poll->stop();
-    progress->close();
-  }
-  else
-  {
-    state->canceled = true;
-  }
-
-  const VideoCommon::ShaderPackDownloadResult result = future.get();
-  if (!self)
-    return;
-
-  progress->deleteLater();
-
-  if (result.ok)
-  {
-    // Nothing to refresh here any more: the picker enumerates the Shaders folders each time it is
-    // opened, so a freshly installed pack shows up on the next Browse….
-    QMessageBox::information(this, tr("Shader Pack Installed"),
-                             tr("Installed %1 shader presets.").arg(result.preset_count));
-  }
-  else
-  {
-    QMessageBox::warning(this, tr("Download Failed"), QString::fromStdString(result.error));
-  }
+  ShaderPackDownloadDialog dialog(this);
+  dialog.exec();
 }

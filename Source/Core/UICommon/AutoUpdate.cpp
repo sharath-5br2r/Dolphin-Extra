@@ -4,338 +4,563 @@
 #include "UICommon/AutoUpdate.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <map>
 #include <string>
+#include <vector>
 
 #include <fmt/format.h>
-#include <picojson.h>
+#include <mz.h>
+#include <mz_strm.h>
+#include <mz_zip.h>
+#include <mz_zip_rw.h>
 
+#include "Common/CommonPaths.h"
+#include "Common/FileUtil.h"
 #include "Common/HttpRequest.h"
+#include "Common/IOFile.h"
 #include "Common/Logging/Log.h"
-#include "Common/MsgHandler.h"
+#include "Common/MinizipUtil.h"
 #include "Common/ScopeGuard.h"
 #include "Common/StringUtil.h"
 #include "Common/Version.h"
+#include "UICommon/GitHubRelease.h"
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #else
 #include <unistd.h>
 #endif
 
 #ifdef __APPLE__
+#include <spawn.h>
 #include <sys/stat.h>
+extern char** environ;
 #endif
 
 #if defined(_WIN32) || defined(__APPLE__)
 #define OS_SUPPORTS_UPDATER
 #include "Common/CommonFuncs.h"
-#include "Common/CommonPaths.h"
-#include "Common/FileUtil.h"
 #endif
-
-// Refer to docs/autoupdate_overview.md for a detailed overview of the autoupdate process
 
 namespace
 {
 std::atomic_bool s_check_in_progress = false;
-bool s_update_triggered = false;
+std::atomic_bool s_update_triggered = false;
 
-#ifdef __APPLE__
-const char UPDATER_CONTENT_PATH[] = "/Contents/MacOS/Dolphin Updater";
+void SetError(std::string* error_out, std::string message)
+{
+  if (error_out != nullptr)
+    *error_out = std::move(message);
+}
+
+std::string GetPlatformAssetSuffix()
+{
+#if defined(_WIN32)
+#if defined(_M_ARM64) || defined(_M_ARM_64) || defined(__aarch64__)
+  return "windows-arm64.zip";
+#else
+  return "windows-x86_64.zip";
 #endif
+#elif defined(__APPLE__)
+  return "macos-universal.zip";
+#else
+  return "";
+#endif
+}
+
+bool HasCustomUpdateApiUrl()
+{
+  const char* env = std::getenv("DOLPHIN_UPDATE_API_URL");
+  return env != nullptr && env[0] != '\0';
+}
+
+std::string GetUpdateApiBaseUrl()
+{
+  if (const char* env = std::getenv("DOLPHIN_UPDATE_API_URL"); env != nullptr && env[0] != '\0')
+  {
+    std::string url(env);
+    while (!url.empty() && url.back() == '/')
+      url.pop_back();
+    return url;
+  }
+  return fmt::format("https://api.github.com/repos/{}", Common::GetUpdateRepoStr());
+}
+
+u32 GetOwnProcessId()
+{
+#ifdef _WIN32
+  return GetCurrentProcessId();
+#else
+  return static_cast<u32>(getpid());
+#endif
+}
 
 #ifdef OS_SUPPORTS_UPDATER
+constexpr char UPDATER_LOG_FILE[] = "Updater.log";
+constexpr char UPDATE_ZIP_FILENAME[] = "update.zip";
 
-const char UPDATER_LOG_FILE[] = "Updater.log";
+#ifdef _WIN32
+constexpr char STAGED_UPDATER_FILENAME[] = "Updater.staged.exe";
 
-std::string UpdaterPath(bool relocated = false)
+std::string StagedUpdaterPath()
 {
-#ifdef __APPLE__
-  if (relocated)
-    return File::GetExeDirectory() + DIR_SEP + ".Dolphin Updater.2.app";
-  else
-    return File::GetBundleDirectory() + DIR_SEP + "Contents/Helpers/Dolphin Updater.app";
-#else
-  return File::GetExeDirectory() + DIR_SEP + "Updater.exe";
-#endif
+  return File::GetUserPath(D_USER_IDX) + STAGED_UPDATER_FILENAME;
 }
 
-std::string MakeUpdaterCommandLine(const std::map<std::string, std::string>& flags)
+bool DoesInstallDirNeedElevation(const std::string& install_dir)
 {
-#ifdef __APPLE__
-  std::string cmdline = "\"" + UpdaterPath(true) + UPDATER_CONTENT_PATH + "\"";
-#else
-  std::string cmdline = UpdaterPath();
-#endif
+  const std::filesystem::path probe =
+      StringToPath(install_dir) / L".dolphin_update_write_check.tmp";
+  const HANDLE fh =
+      CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                  FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  if (fh == INVALID_HANDLE_VALUE)
+    return true;
+  CloseHandle(fh);
+  return false;
+}
 
-  cmdline += " ";
-
-  for (const auto& pair : flags)
+bool ExtractUpdaterFromZip(const std::string& zip_path, const std::string& dest_path,
+                           std::string* error_out)
+{
+  void* reader = mz_zip_reader_create();
+  if (reader == nullptr)
   {
-    std::string value = "--" + pair.first + "=" + pair.second;
-    value = ReplaceAll(value, "\"", "\\\"");  // Escape double quotes.
-    value = "\"" + value + "\" ";
-    cmdline += value;
+    SetError(error_out, "Failed to initialize zip reader.");
+    return false;
   }
-  return cmdline;
-}
+  Common::ScopeGuard reader_guard{[&] { mz_zip_reader_delete(&reader); }};
 
-void CleanupFromPreviousUpdate()
-{
-#ifdef __APPLE__
-  // Remove the relocated updater file.
-  File::DeleteDirRecursively(UpdaterPath(true));
-
-  // Remove the old (non-embedded) updater app bundle.
-  // While the update process will delete the files within the old bundle after updating to a
-  // version with an embedded updater, it won't delete the folder structure of the bundle, so
-  // we should clean those leftovers up.
-  File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + "Dolphin Updater.app");
-#endif
-
-  // Updater.log was moved from GetExeDirectory() to GetUserPath(D_LOGS_IDX) in 5.0-14529.
-  File::Delete(File::GetExeDirectory() + DIR_SEP + "Updater.log",
-               File::IfAbsentBehavior::NoConsoleWarning);
-}
-#endif
-
-// This ignores i18n because most of the text in there (change descriptions) is only going to be
-// written in english anyway.
-std::string GenerateChangelog(const picojson::array& versions)
-{
-  std::string changelog;
-  for (const auto& ver : versions)
+  if (mz_zip_reader_open_file(reader, zip_path.c_str()) != MZ_OK)
   {
-    if (!ver.is<picojson::object>())
-      continue;
-    picojson::object ver_obj = ver.get<picojson::object>();
+    SetError(error_out, "Failed to open downloaded update archive.");
+    return false;
+  }
 
-    if (ver_obj["changelog_html"].is<picojson::null>())
+  int32_t status = mz_zip_reader_goto_first_entry(reader);
+  while (status == MZ_OK)
+  {
+    mz_zip_file* info = nullptr;
+    if (mz_zip_reader_entry_get_info(reader, &info) == MZ_OK && info != nullptr &&
+        info->filename != nullptr)
     {
-      if (!changelog.empty())
-        changelog += "<div style=\"margin-top: 0.4em;\"></div>";  // Vertical spacing.
+      std::string name(info->filename);
+      std::replace(name.begin(), name.end(), '\\', '/');
+      const size_t slash = name.find('/');
+      const bool is_root_updater =
+          Common::CaseInsensitiveEquals(name, "Updater.exe") ||
+          (slash != std::string::npos &&
+           Common::CaseInsensitiveEquals(name.substr(slash + 1), "Updater.exe"));
 
-      // Try to link to the PR if we have this info. Otherwise just show shortrev.
-      if (ver_obj["pr_url"].is<std::string>())
+      if (is_root_updater && info->uncompressed_size > 0)
       {
-        changelog += "<a href=\"" + ver_obj["pr_url"].get<std::string>() + "\">" +
-                     ver_obj["shortrev"].get<std::string>() + "</a>";
+        std::vector<u8> data(static_cast<size_t>(info->uncompressed_size));
+        if (!Common::ReadFileFromZip(reader, &data))
+        {
+          SetError(error_out, "Failed to decompress Updater.exe from update archive.");
+          return false;
+        }
+        File::CreateFullPath(dest_path);
+        File::IOFile out(dest_path, "wb");
+        if (!out || !out.WriteBytes(data.data(), data.size()))
+        {
+          SetError(error_out, fmt::format("Failed to write '{}'.", dest_path));
+          return false;
+        }
+        return true;
       }
-      else
-      {
-        changelog += ver_obj["shortrev"].get<std::string>();
-      }
-      const std::string escaped_description =
-          Common::GetEscapedHtml(ver_obj["short_descr"].get<std::string>());
-      changelog += " by <a href = \"" + ver_obj["author_url"].get<std::string>() + "\">" +
-                   ver_obj["author"].get<std::string>() + "</a> &mdash; " + escaped_description;
     }
+    status = mz_zip_reader_goto_next_entry(reader);
+  }
+
+  SetError(error_out, "Update archive does not contain Updater.exe.");
+  return false;
+}
+
+std::string QuoteWindowsArg(std::string_view arg)
+{
+  std::string out = "\"";
+  for (char c : arg)
+  {
+    if (c == '"')
+      out += "\\\"";
     else
-    {
-      if (!changelog.empty())
-        changelog += "<hr>";
-      changelog += "<b>Dolphin " + ver_obj["shortrev"].get<std::string>() + "</b>";
-      changelog += "<p>" + ver_obj["changelog_html"].get<std::string>() + "</p>";
-    }
+      out += c;
   }
-  return changelog;
+  out += '"';
+  return out;
 }
+#endif
+
+#ifdef __APPLE__
+constexpr char UPDATER_CONTENT_PATH[] = "/Contents/MacOS/Dolphin Updater";
+
+std::string BundledUpdaterPath()
+{
+  return File::GetBundleDirectory() + DIR_SEP + "Contents/Helpers/Dolphin Updater.app";
+}
+
+std::string StagedUpdaterAppPath()
+{
+  return File::GetUserPath(D_CACHE_IDX) + "Dolphin Updater.staged.app";
+}
+#endif
+#endif  // OS_SUPPORTS_UPDATER
 }  // namespace
 
 bool AutoUpdateChecker::SystemSupportsAutoUpdates()
 {
 #if defined(AUTOUPDATE) && defined(OS_SUPPORTS_UPDATER)
-  return true;
+  return Common::IsReleaseBuild() || HasCustomUpdateApiUrl();
 #else
   return false;
 #endif
 }
 
-static std::string GetPlatformID()
+std::string AutoUpdateChecker::NormalizeUpdateTrack(std::string_view track)
 {
-#if defined(_WIN32)
-#if defined(_M_ARM_64)
-  return "win-arm64";
+  if (track.empty())
+    return {};
+  // Migrate legacy upstream track names ("beta", "dev") cleanly to the fork's GitHub Releases.
+  return "releases";
+}
+
+std::string AutoUpdateChecker::GetDefaultUpdateZipPath()
+{
+#ifdef __APPLE__
+  return File::GetUserPath(D_CACHE_IDX) + UPDATE_ZIP_FILENAME;
+#elif defined(_WIN32)
+  return File::GetUserPath(D_USER_IDX) + UPDATE_ZIP_FILENAME;
 #else
-  return "win";
-#endif
-#elif defined(__APPLE__)
-#if defined(MACOS_UNIVERSAL_BUILD)
-  return "macos-universal";
-#else
-  return "macos";
-#endif
-#else
-  return "unknown";
+  return {};
 #endif
 }
 
-static std::string GetUpdateServerUrl()
-{
-  auto server_url = std::getenv("DOLPHIN_UPDATE_SERVER_URL");
-  if (server_url)
-    return server_url;
-  return "https://dolphin-emu.org";
-}
-
-static u32 GetOwnProcessId()
+void AutoUpdateChecker::CleanupFromPreviousUpdate()
 {
 #ifdef _WIN32
-  return GetCurrentProcessId();
-#else
-  return getpid();
+  File::Delete(StagedUpdaterPath(), File::IfAbsentBehavior::NoConsoleWarning);
+  File::Delete(GetDefaultUpdateZipPath(), File::IfAbsentBehavior::NoConsoleWarning);
+  // Legacy log location cleanup.
+  File::Delete(File::GetExeDirectory() + DIR_SEP + "Updater.log",
+               File::IfAbsentBehavior::NoConsoleWarning);
+#elif defined(__APPLE__)
+  File::DeleteDirRecursively(StagedUpdaterAppPath());
+  File::Delete(GetDefaultUpdateZipPath(), File::IfAbsentBehavior::NoConsoleWarning);
+  File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + ".Dolphin Updater.2.app");
+  File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + "Dolphin Updater.app");
 #endif
 }
 
 void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
-                                       std::string_view hash_override, const CheckType check_type)
+                                       std::string_view version_override,
+                                       std::string_view skipped_version, const CheckType check_type)
 {
-  bool expected_check_in_progress = false;
-  if (!s_check_in_progress.compare_exchange_strong(expected_check_in_progress, true))
+  bool expected = false;
+  if (!s_check_in_progress.compare_exchange_strong(expected, true))
     return;
 
-  Common::ScopeGuard guard([]() { s_check_in_progress.store(false); });
+  Common::ScopeGuard guard([] { s_check_in_progress.store(false); });
 
-  if (s_update_triggered)
+  if (s_update_triggered.load())
   {
     if (check_type == CheckType::Manual)
-      SuccessAlertFmtT("A Dolphin update is already scheduled for the next time it closes.");
-
+      OnCheckFailed(check_type, "A Dolphin update is already scheduled for when Dolphin closes.");
     return;
   }
 
-  // Don't bother checking if updates are not supported or not enabled.
-  if (!SystemSupportsAutoUpdates() || update_track.empty())
+  if (!SystemSupportsAutoUpdates())
     return;
 
-#ifdef OS_SUPPORTS_UPDATER
   CleanupFromPreviousUpdate();
-#endif
 
-  std::string_view version_hash = hash_override.empty() ? Common::GetScmRevGitStr() : hash_override;
-  std::string url = fmt::format("{}/update/check/v1/{}/{}/{}", GetUpdateServerUrl(), update_track,
-                                version_hash, GetPlatformID());
+  const std::string normalized_track = NormalizeUpdateTrack(update_track);
+  if (check_type == CheckType::Automatic && normalized_track.empty())
+    return;
 
-  const bool is_manual_check = check_type == CheckType::Manual;
+  const std::string platform_suffix = GetPlatformAssetSuffix();
+  if (platform_suffix.empty())
+    return;
 
-  Common::HttpRequest req{std::chrono::seconds{10}};
-  auto resp = req.Get(url);
+  const std::string url = fmt::format("{}/releases/latest", GetUpdateApiBaseUrl());
+  Common::HttpRequest req{std::chrono::seconds{15}};
+  if (!req.IsValid())
+  {
+    OnCheckFailed(check_type, "Failed to initialize HTTP client.");
+    return;
+  }
+  req.FollowRedirects(5);
+
+  const Common::HttpRequest::Headers headers{
+      {"Accept", "application/vnd.github+json"},
+      {"User-Agent", Common::GetUserAgentStr()},
+  };
+  const auto resp = req.Get(url, headers);
   if (!resp)
   {
-    if (is_manual_check)
-      CriticalAlertFmtT("Unable to contact update server.");
-    return;
-  }
-  const std::string contents(reinterpret_cast<char*>(resp->data()), resp->size());
-  INFO_LOG_FMT(COMMON, "Auto-update JSON response: {}", contents);
-
-  picojson::value json;
-  const std::string err = picojson::parse(json, contents);
-  if (!err.empty())
-  {
-    CriticalAlertFmtT("Invalid JSON received from auto-update service : {0}", err);
-    return;
-  }
-  picojson::object obj = json.get<picojson::object>();
-
-  if (obj["status"].get<std::string>() != "outdated")
-  {
-    if (is_manual_check)
-      SuccessAlertFmtT("You are running the latest version available on this update track.");
-    INFO_LOG_FMT(COMMON, "Auto-update status: we are up to date.");
+    const s32 status = req.GetLastResponseCode();
+    if (status == 403)
+      OnCheckFailed(check_type, "GitHub API rate limit reached. Please try again later.");
+    else if (status > 0)
+      OnCheckFailed(check_type, fmt::format("Unable to check for updates (HTTP {}).", status));
+    else
+      OnCheckFailed(check_type, "Unable to contact GitHub to check for updates.");
     return;
   }
 
-  NewVersionInformation nvi;
-  nvi.this_manifest_url = obj["old"].get<picojson::object>()["manifest"].get<std::string>();
-  nvi.next_manifest_url = obj["new"].get<picojson::object>()["manifest"].get<std::string>();
-  nvi.content_store_url = obj["content-store"].get<std::string>();
-  nvi.new_shortrev = obj["new"].get<picojson::object>()["name"].get<std::string>();
-  nvi.new_hash = obj["new"].get<picojson::object>()["hash"].get<std::string>();
-
-  // TODO: generate the HTML changelog from the JSON information.
-  nvi.changelog_html = GenerateChangelog(obj["changelog"].get<picojson::array>());
-
-  if (std::getenv("DOLPHIN_UPDATE_TEST_DONE"))
+  const std::string_view body(reinterpret_cast<const char*>(resp->data()), resp->size());
+  UICommon::GitHubReleaseInfo release;
+  std::string parse_error;
+  if (!UICommon::ParseGitHubReleaseJson(body, platform_suffix, HasCustomUpdateApiUrl(), &release,
+                                        &parse_error))
   {
-    // We are at end of updater test flow, send a message to server, which will kill us.
-    req.Get(fmt::format("{}/update-test-done/{}", GetUpdateServerUrl(), GetOwnProcessId()));
+    WARN_LOG_FMT(COMMON, "Auto-update: {}", parse_error);
+    OnCheckFailed(check_type, parse_error);
+    return;
   }
-  else
+
+  const std::string_view current_desc =
+      version_override.empty() ? std::string_view(Common::GetScmDescStr()) : version_override;
+
+  if (!UICommon::IsForkReleaseNewer(current_desc, release.tag_name))
   {
-    OnUpdateAvailable(nvi);
+    INFO_LOG_FMT(COMMON, "Auto-update: running {} (latest is {}); up to date.", current_desc,
+                 release.tag_name);
+    OnUpToDate(check_type);
+    return;
   }
+
+  if (check_type == CheckType::Automatic && !skipped_version.empty() &&
+      release.tag_name == skipped_version)
+  {
+    INFO_LOG_FMT(COMMON, "Auto-update: version {} was skipped by user.", release.tag_name);
+    OnUpToDate(check_type);
+    return;
+  }
+
+  NewVersionInformation nvi{
+      .tag_name = std::move(release.tag_name),
+      .published_at = std::move(release.published_at),
+      .release_notes_markdown = std::move(release.body_markdown),
+      .release_url = std::move(release.html_url),
+      .asset_name = std::move(release.asset_name),
+      .download_url = std::move(release.download_url),
+      .download_size = release.download_size,
+      .expected_sha256 = std::move(release.expected_sha256),
+  };
+  OnUpdateAvailable(nvi);
 }
 
-void AutoUpdateChecker::TriggerUpdate(const AutoUpdateChecker::NewVersionInformation& info,
-                                      const AutoUpdateChecker::RestartMode restart_mode)
+bool AutoUpdateChecker::DownloadUpdate(const NewVersionInformation& info,
+                                       const std::string& dest_zip_path, DownloadProgress progress,
+                                       std::function<void(Common::HttpRequest*)> on_active_request,
+                                       std::string* error_out)
 {
-  // Check to make sure we don't already have an update triggered
-  if (s_update_triggered)
+  bool cancelled = false;
+  Common::HttpRequest::ProgressCallback curl_progress = nullptr;
+  if (progress)
   {
-    WARN_LOG_FMT(COMMON, "Auto-update: received a redundant trigger request, ignoring");
-    return;
+    curl_progress = [&progress, &cancelled](s64 dltotal, s64 dlnow, s64, s64) -> bool {
+      if (!progress(dlnow, dltotal))
+      {
+        cancelled = true;
+        return false;
+      }
+      return true;
+    };
   }
 
-#ifdef OS_SUPPORTS_UPDATER
-  std::map<std::string, std::string> updater_flags;
-  updater_flags["this-manifest-url"] = info.this_manifest_url;
-  updater_flags["next-manifest-url"] = info.next_manifest_url;
-  updater_flags["content-store-url"] = info.content_store_url;
-  updater_flags["parent-pid"] = std::to_string(GetOwnProcessId());
-  updater_flags["install-base-path"] = File::GetExeDirectory();
-  updater_flags["log-file"] = File::GetUserPath(D_LOGS_IDX) + UPDATER_LOG_FILE;
-
-  if (restart_mode == RestartMode::RESTART_AFTER_UPDATE)
-    updater_flags["binary-to-restart"] = File::GetExePath();
-
-#ifdef __APPLE__
-  // Copy the updater so it can update itself if needed.
-  const std::string reloc_updater_path = UpdaterPath(true);
-  if (!File::Copy(UpdaterPath(), reloc_updater_path))
+  Common::HttpRequest req{std::chrono::seconds{60}, std::move(curl_progress)};
+  if (!req.IsValid())
   {
-    CriticalAlertFmtT("Unable to create updater copy.");
-    return;
+    SetError(error_out, "Failed to initialize HTTP client.");
+    return false;
   }
-  if (chmod((reloc_updater_path + UPDATER_CONTENT_PATH).c_str(), 0700) != 0)
-  {
-    CriticalAlertFmtT("Unable to set permissions on updater copy.");
-    return;
-  }
-#endif
+  req.FollowRedirects(10);
 
-  // Run the updater!
-  std::string command_line = MakeUpdaterCommandLine(updater_flags);
-  INFO_LOG_FMT(COMMON, "Updater command line: {}", command_line);
+  if (on_active_request)
+    on_active_request(&req);
+  Common::ScopeGuard req_guard{[&] {
+    if (on_active_request)
+      on_active_request(nullptr);
+  }};
+
+  const Common::HttpRequest::Headers headers{{"User-Agent", Common::GetUserAgentStr()}};
+  const auto resp = req.Get(info.download_url, headers);
+  if (!resp)
+  {
+    if (cancelled)
+    {
+      SetError(error_out, "Cancelled.");
+      return false;
+    }
+    const s32 status = req.GetLastResponseCode();
+    SetError(error_out, status > 0 ? fmt::format("Download failed (HTTP {}).", status) :
+                                     "Download failed.");
+    return false;
+  }
+
+  if (resp->empty())
+  {
+    SetError(error_out, "Downloaded update archive is empty.");
+    return false;
+  }
+
+  if (info.download_size != 0 && resp->size() != info.download_size)
+  {
+    SetError(error_out, fmt::format("Downloaded size ({} bytes) does not match expected size ({} "
+                                    "bytes).",
+                                    resp->size(), info.download_size));
+    return false;
+  }
+
+  if (!info.expected_sha256.empty())
+  {
+    const std::string actual = UICommon::ComputeSha256Hex(*resp);
+    if (actual != info.expected_sha256)
+    {
+      SetError(error_out, "Downloaded update failed SHA-256 verification.");
+      return false;
+    }
+  }
+
+  File::CreateFullPath(dest_zip_path);
+  File::Delete(dest_zip_path, File::IfAbsentBehavior::NoConsoleWarning);
+  File::IOFile out(dest_zip_path, "wb");
+  if (!out || !out.WriteBytes(resp->data(), resp->size()))
+  {
+    out.Close();
+    File::Delete(dest_zip_path, File::IfAbsentBehavior::NoConsoleWarning);
+    SetError(error_out, fmt::format("Failed to write update archive to '{}'.", dest_zip_path));
+    return false;
+  }
+  return true;
+}
+
+bool AutoUpdateChecker::TriggerUpdate(const std::string& zip_path, const RestartMode restart_mode,
+                                      std::string* error_out)
+{
+  if (s_update_triggered.load())
+  {
+    WARN_LOG_FMT(COMMON, "Auto-update: received a redundant trigger request, ignoring.");
+    return true;
+  }
 
 #ifdef _WIN32
-  STARTUPINFO sinfo{.cb = sizeof(sinfo)};
-  sinfo.dwFlags = STARTF_FORCEOFFFEEDBACK;  // No hourglass cursor after starting the process.
-  PROCESS_INFORMATION pinfo;
-  if (CreateProcessW(UTF8ToWString(UpdaterPath()).c_str(), UTF8ToWString(command_line).data(),
-                     nullptr, nullptr, FALSE, 0, nullptr, nullptr, &sinfo, &pinfo))
-  {
-    CloseHandle(pinfo.hThread);
-    CloseHandle(pinfo.hProcess);
-    s_update_triggered = true;
-  }
-  else
-  {
-    const std::string error = Common::GetLastErrorString();
-    CriticalAlertFmtT("Could not start updater process: {0}", error);
-  }
-#else
-  if (popen(command_line.c_str(), "r") == nullptr)
-  {
-    const std::string error = Common::LastStrerrorString();
-    CriticalAlertFmtT("Could not start updater process: {0}", error);
-  }
-  else
-  {
-    s_update_triggered = true;
-  }
-#endif
+  const std::string install_dir = File::GetExeDirectory();
+  const std::string staged_updater = StagedUpdaterPath();
+  File::Delete(staged_updater, File::IfAbsentBehavior::NoConsoleWarning);
 
+  if (!ExtractUpdaterFromZip(zip_path, staged_updater, error_out))
+    return false;
+
+  std::string args = fmt::format(
+      "{} {} {} {}", QuoteWindowsArg(fmt::format("--update-zip={}", zip_path)),
+      QuoteWindowsArg(fmt::format("--install-base-path={}", install_dir)),
+      QuoteWindowsArg(fmt::format("--parent-pid={}", GetOwnProcessId())),
+      QuoteWindowsArg(fmt::format("--log-file={}{}", File::GetUserPath(D_LOGS_IDX), UPDATER_LOG_FILE)));
+  if (restart_mode == RestartMode::RESTART_AFTER_UPDATE)
+  {
+    args += " ";
+    args += QuoteWindowsArg(fmt::format("--binary-to-restart={}", File::GetExePath()));
+  }
+
+  const bool needs_elevation = DoesInstallDirNeedElevation(install_dir);
+  const std::wstring w_updater = UTF8ToWString(staged_updater);
+  const std::wstring w_args = UTF8ToWString(args);
+  const std::wstring w_dir = UTF8ToWString(install_dir);
+
+  INFO_LOG_FMT(COMMON, "Launching updater '{}' (elevated={}): {}", staged_updater, needs_elevation,
+               args);
+
+  SHELLEXECUTEINFOW sei = {};
+  sei.cbSize = sizeof(sei);
+  sei.lpVerb = needs_elevation ? L"runas" : nullptr;
+  sei.lpFile = w_updater.c_str();
+  sei.lpParameters = w_args.c_str();
+  sei.lpDirectory = w_dir.c_str();
+  sei.nShow = SW_SHOWNORMAL;
+  if (!ShellExecuteExW(&sei))
+  {
+    SetError(error_out,
+             fmt::format("Could not start updater process: {}", Common::GetLastErrorString()));
+    return false;
+  }
+
+  s_update_triggered.store(true);
+  return true;
+
+#elif defined(__APPLE__)
+  const std::string bundle_path = File::GetBundleDirectory();
+  if (bundle_path.empty() || !bundle_path.ends_with(".app"))
+  {
+    SetError(error_out, "Dolphin is not running from a macOS .app bundle.");
+    return false;
+  }
+  if (bundle_path.find("/AppTranslocation/") != std::string::npos)
+  {
+    SetError(error_out, "Dolphin is running from a translocated location. Move Dolphin.app into "
+                        "/Applications and try again.");
+    return false;
+  }
+
+  const std::string src_updater = BundledUpdaterPath();
+  if (!File::IsDirectory(src_updater))
+  {
+    SetError(error_out, fmt::format("Bundled updater not found at '{}'.", src_updater));
+    return false;
+  }
+
+  const std::string staged_app = StagedUpdaterAppPath();
+  File::DeleteDirRecursively(staged_app);
+  File::CreateFullPath(staged_app);
+  if (!File::Copy(src_updater, staged_app))
+  {
+    SetError(error_out, "Unable to stage Dolphin Updater.app.");
+    return false;
+  }
+
+  const std::string updater_exe = staged_app + UPDATER_CONTENT_PATH;
+  if (chmod(updater_exe.c_str(), 0700) != 0)
+  {
+    SetError(error_out, "Unable to set executable permissions on staged updater.");
+    return false;
+  }
+
+  std::vector<std::string> argv_storage = {
+      updater_exe,
+      fmt::format("--update-zip={}", zip_path),
+      fmt::format("--install-base-path={}", bundle_path),
+      fmt::format("--parent-pid={}", GetOwnProcessId()),
+      fmt::format("--log-file={}{}", File::GetUserPath(D_LOGS_IDX), UPDATER_LOG_FILE),
+  };
+  if (restart_mode == RestartMode::RESTART_AFTER_UPDATE)
+    argv_storage.push_back(fmt::format("--binary-to-restart={}", bundle_path));
+
+  std::vector<char*> argv;
+  argv.reserve(argv_storage.size() + 1);
+  for (std::string& s : argv_storage)
+    argv.push_back(s.data());
+  argv.push_back(nullptr);
+
+  pid_t child_pid = 0;
+  const int spawn_err = posix_spawn(&child_pid, updater_exe.c_str(), nullptr, nullptr, argv.data(),
+                                    environ);
+  if (spawn_err != 0)
+  {
+    SetError(error_out,
+             fmt::format("Could not start updater process: {}", Common::StrerrorString(spawn_err)));
+    return false;
+  }
+
+  s_update_triggered.store(true);
+  return true;
+#else
+  SetError(error_out, "Automatic updates are not supported on this platform.");
+  return false;
 #endif
 }

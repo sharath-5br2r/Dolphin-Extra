@@ -63,6 +63,8 @@ InterfacePane::InterfacePane(QWidget* parent)
 
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
           &InterfacePane::UpdateShowDebuggingCheckbox);
+  connect(&Settings::Instance(), &Settings::HardcoreModeChanged, this,
+          &InterfacePane::UpdateShowDebuggingCheckbox);
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
           &InterfacePane::OnEmulationStateChanged);
 
@@ -79,6 +81,7 @@ void InterfacePane::BindSettings()
   ConfigWidget::Bind(m_ui->useBuiltinTitleDatabaseCheckBox,
                      Config::MAIN_USE_BUILT_IN_TITLE_DATABASE);
   ConfigWidget::Bind(m_ui->useCoversCheckBox, Config::MAIN_USE_GAME_COVERS);
+  ConfigWidget::Bind(m_ui->showDebuggingUiCheckBox, Config::MAIN_ENABLE_DEBUGGING);
   ConfigWidget::Bind(m_ui->collapseMultiDiscGamesCheckBox, Config::MAIN_COLLAPSE_MULTI_DISC_GAMES);
   ConfigWidget::Bind(m_ui->focusedHotkeysCheckBox, Config::MAIN_FOCUSED_HOTKEYS);
   ConfigWidget::Bind(m_ui->disableScreensaverCheckBox, Config::MAIN_DISABLE_SCREENSAVER);

@@ -4,6 +4,8 @@
 #include "DolphinQt/QtUtils/CubebUtils.h"
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 #include <QComboBox>
 #include <QGridLayout>
@@ -19,8 +21,7 @@
 
 namespace
 {
-void UpdateMicrophoneComboBoxDeviceList(QComboBox* combobox,
-                                        const Config::Info<std::string>& cfg_microphone)
+std::vector<std::pair<QString, QString>> GetMicrophoneDeviceOptions()
 {
   std::vector<std::pair<QString, QString>> input_devices;
 #ifndef HAVE_CUBEB
@@ -36,7 +37,7 @@ void UpdateMicrophoneComboBoxDeviceList(QComboBox* combobox,
     input_devices.emplace_back(QString::fromStdString(device_name), user_data);
   }
 #endif
-  ConfigWidget::BindStringChoice(combobox, cfg_microphone, input_devices);
+  return input_devices;
 }
 }  // namespace
 
@@ -73,12 +74,11 @@ QComboBox* QtUtils::CubebMicrophonesComboBox(const Config::Info<std::string>& cf
                                              QWidget* parent)
 {
   auto* const combobox = new QComboBox(parent);
+  ConfigWidget::BindStringChoice(combobox, cfg_microphone, GetMicrophoneDeviceOptions());
 
-  combobox->connect(&Settings::Instance(), &Settings::AudioBackendChanged, combobox,
-                    [combobox, cfg_microphone] {
-                      UpdateMicrophoneComboBoxDeviceList(combobox, cfg_microphone);
-                    });
-  UpdateMicrophoneComboBoxDeviceList(combobox, cfg_microphone);
+  combobox->connect(&Settings::Instance(), &Settings::AudioBackendChanged, combobox, [combobox] {
+    ConfigWidget::SetStringChoiceOptions(combobox, GetMicrophoneDeviceOptions());
+  });
 
   // TODO: It may make sense to update this list when physical devices are added/removed.
   // Maybe just update the combobox when it's clicked on ?

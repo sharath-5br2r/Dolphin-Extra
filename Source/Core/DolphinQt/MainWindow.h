@@ -240,7 +240,6 @@ private:
   void ShowAboutDialog();
   #ifdef SHOW_UPDATER
   void ShowUpdateDialog();
-  void CheckForUpdatesAuto();
 #endif  // SHOW_UPDATER
   void ShowHotkeyDialog();
   void ShowBigPictureInputDialog(int controller);

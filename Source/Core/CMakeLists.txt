@@ -29,6 +29,7 @@ endif()
 
 if (WIN32 AND ENABLE_AUTOUPDATE)
   add_subdirectory(WinUpdater)
+  add_dependencies(dolphin-emu winupdater)
 endif()
 
 if (APPLE AND ENABLE_QT)

@@ -3,7 +3,9 @@
 
 #include "DolphinQt/Settings/GeneralPane.h"
 
+#include <array>
 #include <memory>
+#include <span>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,6 +19,8 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/System.h"
+
+#include "DiscIO/Enums.h"
 
 #include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
@@ -76,6 +80,13 @@ void GeneralPane::BindSettings()
   ConfigWidget::Bind(m_ui->loadGameIntoMemoryCheckBox, Config::MAIN_LOAD_GAME_INTO_MEMORY);
   ConfigWidget::Bind(m_ui->overrideRegionSettingsCheckBox, Config::MAIN_OVERRIDE_REGION_SETTINGS);
   ConfigWidget::Bind(m_ui->autoDiscChangeCheckBox, Config::MAIN_AUTO_DISC_CHANGE);
+#ifdef USE_DISCORD_PRESENCE
+  ConfigWidget::Bind(m_ui->discordPresenceCheckBox, Config::MAIN_USE_DISCORD_PRESENCE);
+#endif
+  constexpr std::array fallback_regions{DiscIO::Region::NTSC_J, DiscIO::Region::NTSC_U,
+                                        DiscIO::Region::PAL, DiscIO::Region::NTSC_K};
+  ConfigWidget::BindMapped(m_ui->fallbackRegionComboBox, Config::MAIN_FALLBACK_REGION,
+                           std::span<const DiscIO::Region>{fallback_regions});
 }
 
 void GeneralPane::PopulateSpeedLimit()
@@ -142,10 +153,10 @@ void GeneralPane::LoadConfig()
 
   if (true)
   {
-    const auto track = Settings::Instance().GetAutoUpdateTrack().toStdString();
+    const auto track = AutoUpdateChecker::NormalizeUpdateTrack(
+        Settings::Instance().GetAutoUpdateTrack().toStdString());
 
-    // Treat any inherited non-empty track as stable fork-release notifications.
-    if (track == AUTO_UPDATE_DISABLE_STRING)
+    if (track.empty())
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_DISABLE_INDEX);
     else
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_INDEX);
@@ -155,10 +166,6 @@ void GeneralPane::LoadConfig()
   SignalBlocking(m_ui->analyticsCheckBox)->setChecked(Settings::Instance().IsAnalyticsEnabled());
 #endif
 
-#ifdef USE_DISCORD_PRESENCE
-  SignalBlocking(m_ui->discordPresenceCheckBox)
-      ->setChecked(Config::Get(Config::MAIN_USE_DISCORD_PRESENCE));
-#endif
   int selection = qRound(Config::Get(Config::MAIN_EMULATION_SPEED) * 10);
   if (selection < m_ui->speedLimitComboBox->count())
     SignalBlocking(m_ui->speedLimitComboBox)->setCurrentIndex(selection);

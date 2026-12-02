@@ -31,13 +31,10 @@ private:
   void PopulateStyleChoices();
   void AddDescriptions();
   void ConnectLayout();
-  void UpdateShowDebuggingCheckbox();
   void LoadUserStyle();
   void OnUserStyleChanged();
   void OnLanguageChanged();
 
   void OnEmulationStateChanged(Core::State state);
-  void OnHardcoreModeChanged(bool enabled);
-
   std::unique_ptr<Ui::InterfacePane> m_ui;
 };

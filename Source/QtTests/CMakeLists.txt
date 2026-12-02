@@ -47,6 +47,7 @@ add_executable(qt-tests EXCLUDE_FROM_ALL
   SettingsWindowUiTest.cpp
   SetupWizardPolicyTest.cpp
   SetupWizardUiTest.cpp
+  ShaderPackDownloadDialogUiTest.cpp
   TasUiTest.cpp
   DebuggerUiTest.cpp
   TriforcePaneUiTest.cpp
@@ -113,6 +114,7 @@ add_executable(qt-tests EXCLUDE_FROM_ALL
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Graphics/GeneralWidget.ui
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Graphics/GraphicsPane.ui
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Graphics/HacksWidget.ui
+  ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Graphics/ShaderPackDownloadDialog.ui
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Mapping/FreeLookRotation.ui
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Mapping/GCKeyboardEmu.ui
   ${CMAKE_SOURCE_DIR}/Source/Core/DolphinQt/Config/Mapping/GCPadWiiUConfigDialog.ui

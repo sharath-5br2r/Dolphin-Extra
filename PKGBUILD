@@ -1,6 +1,6 @@
 # Maintainer: Sharath
 pkgname=dolphin-extra
-pkgver=2609.1701.r0.g0000000
+pkgver=2609.0
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 arch=('x86_64')
@@ -9,8 +9,8 @@ license=('GPL-2.0-or-later')
 provides=('dolphin-emu')
 conflicts=('dolphin-emu')
 depends=(
-  alsa-lib bluez-libs breeze bzip2 curl enet ffmpeg glslang hicolor-icon-theme
-  hidapi kvantum libevdev libgl libpulse libspng libusb libx11 libxi libxrandr
+  alsa-lib bluez-libs bzip2 curl enet ffmpeg glslang hicolor-icon-theme
+  hidapi libevdev libgl libpulse libspng libusb libx11 libxi libxrandr
   lz4 lzo miniupnpc pugixml qt6-base qt6-svg sdl3 sfml speexdsp systemd-libs
   xxhash xz zlib zlib-ng zstd
 )
@@ -23,7 +23,11 @@ sha256sums=('SKIP')
 
 pkgver() {
   cd "$srcdir/Dolphin-Extra"
-  git describe --long --tags --abbrev=7 | sed -E 's/^v//; s/-([0-9]+)-g/.r\1.g/; s/-/./g'
+  local tag count
+  tag=$(git tag --list '[0-9][0-9][0-9][0-9]' --sort=-v:refname | head -n1)
+  tag=${tag:-2609}
+  count=$(git rev-list --count "$tag..HEAD")
+  printf '%s.%s\n' "$tag" "$count"
 }
 
 build() {
@@ -33,6 +37,7 @@ build() {
     -DCMAKE_C_COMPILER=clang \
     -DCMAKE_CXX_COMPILER=clang++ \
     -DUSE_SYSTEM_LIBS=ON \
+    -DENABLE_AUTOUPDATE=OFF \
     -DENABLE_TESTS=OFF \
     -DENABLE_CLI_TOOL=ON
   cmake --build "$srcdir/build"
