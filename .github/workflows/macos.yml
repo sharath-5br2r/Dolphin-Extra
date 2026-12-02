@@ -122,89 +122,39 @@ jobs:
           path: build/Binaries/DolphinQt.app/Contents/MacOS/DolphinQt
           retention-days: 1
 
+      - name: Archive app bundle structure
+        if: matrix.arch == 'x86_64'
+        run: tar -cf macos-app-structure.tar -C build/Binaries Dolphin.app
+
+      - name: Upload app bundle structure artifact
+        if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app-structure
+          path: macos-app-structure.tar
+          retention-days: 1
+
   macos-universal:
     name: macos (universal lipo)
     needs: macos-build
     runs-on: macos-15-intel
     steps:
-      - name: Checkout master branch
-        uses: actions/checkout@v4
-        with:
-          ref: master
-          submodules: recursive
-          fetch-depth: 0
-
-      - name: Install Packages
-        env:
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-          HOMEBREW_NO_ANALYTICS: 1
-        run: |
-          brew install ccache ninja gnu-sed libspng || (brew update && brew install ccache ninja gnu-sed libspng)
-
-      - name: Install Qt (macOS)
-        uses: jurplel/install-qt-action@v4.5.0
-        with:
-          version: '6.9.*'
-          host: 'mac'
-          target: 'desktop'
-          arch: 'clang_64'
-
-      - uses: libsdl-org/setup-sdl@v1
-        with:
-          version: 3-latest
-
-      - name: Download Prebuilt MoltenVK
-        run: |
-          mkdir -p "$HOME/moltenvk/lib"
-          curl -sSfL "https://github.com/KhronosGroup/MoltenVK/releases/latest/download/MoltenVK-macos.tar" -o /tmp/MoltenVK-macos.tar
-          tar -xf /tmp/MoltenVK-macos.tar -C /tmp
-          cp /tmp/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib "$HOME/moltenvk/lib/"
-          chmod 755 "$HOME/moltenvk/lib/libMoltenVK.dylib"
-          rm -rf /tmp/MoltenVK-macos.tar /tmp/MoltenVK
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '>=1.24'
-          check-latest: true
-
-      # Build the x86_64 bundle to get the full .app structure
-      - name: Build x86_64 bundle (for .app structure)
-        env:
-          CCACHE_BASEDIR: ${{ github.workspace }}
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
-          CCACHE_COMPRESS: true
-          CCACHE_COMPRESSLEVEL: 9
-          CCACHE_MAXSIZE: 200M
-        run: |
-          cmake -DCMAKE_OSX_ARCHITECTURES=x86_64 \
-                -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
-                -DCMAKE_SYSTEM_NAME=Darwin \
-                -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-                -DCMAKE_PREFIX_PATH="$HOME/moltenvk;${{ env.Qt6_DIR }}" \
-                -DCMAKE_BUILD_TYPE=Release \
-                -DENABLE_AUTOUPDATE=ON \
-                -DDOLPHIN_RELEASE_BUILD=ON \
-                -DUSE_BUNDLED_MOLTENVK=OFF \
-                -DMACOS_CODE_SIGNING=OFF \
-                -DPOSTPROCESS_BUNDLE=ON \
-                -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
-                -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-                -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-                -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
-                -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-                -DUSE_SYSTEM_LIBS=OFF \
-                -DUSE_SYSTEM_SDL3=OFF \
-                -DBUILD_RUST_LIBS=OFF \
-                -GNinja \
-                -B build .
-          cd build && ninja dolphin-emu build_final_bundle
-
       - name: Download x86_64 slice
         uses: actions/download-artifact@v4
         with:
           name: macos-x86_64-build
           path: slices/x86_64
+
+      - name: Download app bundle structure
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-app-structure
+          path: .
+
+      - name: Extract app bundle structure
+        run: |
+          mkdir -p build/Binaries
+          tar -xf macos-app-structure.tar -C build/Binaries
 
       - name: Download arm64 slice
         uses: actions/download-artifact@v4
@@ -216,8 +166,9 @@ jobs:
         run: |
           lipo -create slices/x86_64/DolphinQt \
                        slices/arm64/DolphinQt \
-                       -o dolphin-universal
-          mv dolphin-universal build/Binaries/Dolphin.app/Contents/MacOS/Dolphin
+                       -o build/Binaries/Dolphin.app/Contents/MacOS/Dolphin.universal
+          mv build/Binaries/Dolphin.app/Contents/MacOS/Dolphin.universal \
+             build/Binaries/Dolphin.app/Contents/MacOS/Dolphin
 
       - name: Prepare Build Artifacts
         id: create-artifact
