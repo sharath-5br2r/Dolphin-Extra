@@ -110,9 +110,6 @@ jobs:
       - name: Build Kvantum and Breeze Qt 6 styles
         run: |
           set -euxo pipefail
-          sudo apt-get install -y extra-cmake-modules libkf6config-dev libkf6coreaddons-dev \
-            libkf6guiaddons-dev libkf6windowsystem-dev libkf6i18n-dev libkf6widgetsaddons-dev \
-            libkf6iconthemes-dev libkf6style-dev libkf6colorscheme-dev libkf6kcmutils-dev
           mkdir -p "$GITHUB_WORKSPACE/style-prefix"
 
           git clone --depth 1 --branch master https://github.com/tsujan/Kvantum.git /tmp/Kvantum
