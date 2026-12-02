@@ -6,6 +6,7 @@ function(dolphin_check_qt_form_layout_boundaries source_root)
   # than for the permanent shell owned by their .ui file.
   set(dynamic_layout_exceptions
     RiivolutionBootWidget.cpp
+    MainWindow.cpp
     Settings/TriforcePane.cpp
     TAS/TASInputWindow.cpp
     TAS/WiiTASInputWindow.cpp

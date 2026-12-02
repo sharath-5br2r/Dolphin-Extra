@@ -15,6 +15,7 @@ const Info<bool> MAIN_START_BIG_PICTURE{{System::Main, "General", "StartBigPictu
 const Info<std::string> MAIN_BIG_PICTURE_THEME{{System::Main, "General", "BigPictureTheme"},
                                                "Dark"};
 const Info<bool> MAIN_FOCUSED_HOTKEYS{{System::Main, "General", "HotkeysRequireFocus"}, true};
+const Info<bool> MAIN_WII_MENU_AUTO_LAUNCH{{System::Main, "General", "WiiMenuAutoLaunch"}, false};
 const Info<bool> MAIN_RECURSIVE_ISO_PATHS{{System::Main, "General", "RecursiveISOPaths"}, false};
 const Info<std::string> MAIN_CURRENT_STATE_PATH{{System::Main, "General", "CurrentStatePath"}, ""};
 

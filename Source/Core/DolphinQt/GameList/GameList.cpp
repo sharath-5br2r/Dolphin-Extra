@@ -55,13 +55,14 @@
 #include "Common/FileUtil.h"
 
 #include "Core/Config/MainSettings.h"
+#include "Core/Config/UISettings.h"
 #include "Core/Core.h"
 #include "Core/HW/DVD/DVDInterface.h"
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/EXI/EXI_Device.h"
 #include "Core/HW/WiiSave.h"
-#include "Core/System.h"
 #include "Core/IOS/IOS.h"
+#include "Core/System.h"
 #include "Core/WiiForwarder.h"
 #include "Core/WiiUtils.h"
 
@@ -495,6 +496,21 @@ void GameList::ShowContextMenu(const QPoint&)
 {
   if (!GetSelectedGame())
     return;
+  if (std::ranges::any_of(GetSelectedGames(),
+                          [](const auto& game) { return game->IsWiiSystemMenu(); }))
+  {
+    QMenu menu(this);
+    menu.addAction(tr("Open Wii Menu"), this, &GameList::GameSelected);
+    auto* auto_launch = menu.addAction(tr("Automatically Launch Wii Menu on Startup"));
+    auto_launch->setCheckable(true);
+    auto_launch->setChecked(Config::Get(Config::MAIN_WII_MENU_AUTO_LAUNCH));
+    connect(auto_launch, &QAction::toggled, this, [](bool enabled) {
+      Config::SetBase(Config::MAIN_WII_MENU_AUTO_LAUNCH, enabled);
+      Config::Save();
+    });
+    menu.exec(QCursor::pos());
+    return;
+  }
   auto& system = Core::System::GetInstance();
 
   QMenu* menu = new QMenu(this);
@@ -569,51 +585,52 @@ void GameList::ShowContextMenu(const QPoint&)
 
       if (!is_on_wii_menu)
       {
-        auto* add_to_wii_menu = menu->addAction(tr("Add to Wii Menu"), this, [this, file_path = game->GetFilePath()] {
-          if (WiiForwarder::InstallForwarder(file_path))
-          {
-            Settings::Instance().NANDRefresh();
-            ModalMessageBox::information(
-                this, tr("Success"),
-                tr("Successfully added this game to the Wii Menu.\n"
-                   "It will appear as a channel when you boot the Wii System Menu."));
-          }
-          else
-          {
-            ModalMessageBox::critical(this, tr("Failure"),
-                                      tr("Failed to add this game to the Wii Menu."));
-          }
-        });
+        auto* add_to_wii_menu =
+            menu->addAction(tr("Add to Wii Menu"), this, [this, file_path = game->GetFilePath()] {
+              if (WiiForwarder::InstallForwarder(file_path))
+              {
+                Settings::Instance().NANDRefresh();
+                ModalMessageBox::information(
+                    this, tr("Success"),
+                    tr("Successfully added this game to the Wii Menu.\n"
+                       "It will appear as a channel when you boot the Wii System Menu."));
+              }
+              else
+              {
+                ModalMessageBox::critical(this, tr("Failure"),
+                                          tr("Failed to add this game to the Wii Menu."));
+              }
+            });
         add_to_wii_menu->setEnabled(Core::IsUninitialized(system));
       }
       else
       {
-        auto* remove_from_wii_menu = menu->addAction(tr("Remove from Wii Menu"), this, [this, file_path = game->GetFilePath()] {
-          // Find the forwarder title ID for this disc image
-          const auto forwarders = WiiForwarder::GetInstalledForwarders();
-          u64 target_title_id = 0;
-          for (const auto& [tid, path] : forwarders)
-          {
-            if (path == file_path)
-            {
-              target_title_id = tid;
-              break;
-            }
-          }
+        auto* remove_from_wii_menu = menu->addAction(
+            tr("Remove from Wii Menu"), this, [this, file_path = game->GetFilePath()] {
+              // Find the forwarder title ID for this disc image
+              const auto forwarders = WiiForwarder::GetInstalledForwarders();
+              u64 target_title_id = 0;
+              for (const auto& [tid, path] : forwarders)
+              {
+                if (path == file_path)
+                {
+                  target_title_id = tid;
+                  break;
+                }
+              }
 
-          if (target_title_id != 0 && WiiForwarder::UninstallForwarder(target_title_id))
-          {
-            Settings::Instance().NANDRefresh();
-            ModalMessageBox::information(
-                this, tr("Success"),
-                tr("Successfully removed this game from the Wii Menu."));
-          }
-          else
-          {
-            ModalMessageBox::critical(this, tr("Failure"),
-                                      tr("Failed to remove this game from the Wii Menu."));
-          }
-        });
+              if (target_title_id != 0 && WiiForwarder::UninstallForwarder(target_title_id))
+              {
+                Settings::Instance().NANDRefresh();
+                ModalMessageBox::information(
+                    this, tr("Success"), tr("Successfully removed this game from the Wii Menu."));
+              }
+              else
+              {
+                ModalMessageBox::critical(this, tr("Failure"),
+                                          tr("Failed to remove this game from the Wii Menu."));
+              }
+            });
         remove_from_wii_menu->setEnabled(Core::IsUninitialized(system));
       }
     }
@@ -1078,6 +1095,8 @@ void GameList::DeleteFile()
   {
     for (const auto& game : GetSelectedGames())
     {
+      if (game->IsWiiSystemMenu())
+        continue;
       bool deletion_successful = false;
 
       while (!deletion_successful)

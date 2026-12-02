@@ -12,6 +12,7 @@
 #include <fmt/format.h>
 
 #include "Common/ChunkFile.h"
+#include "Common/FileUtil.h"
 #include "Common/Logging/Log.h"
 #include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
@@ -19,12 +20,11 @@
 #include "Common/StringUtil.h"
 #include "Core/AchievementManager.h"
 #include "Core/CommonTitles.h"
-#include "Common/FileUtil.h"
 #include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/CoreTiming.h"
-#include "Core/Host.h"
 #include "Core/HW/Memmap.h"
+#include "Core/Host.h"
 #include "Core/IOS/ES/Formats.h"
 #include "Core/IOS/FS/FileSystem.h"
 #include "Core/IOS/FS/FileSystemProxy.h"
@@ -517,12 +517,11 @@ bool ESDevice::LaunchForwarderTitle(u64 title_id)
 
   if (!File::Exists(*disc_path))
   {
-    PanicAlertFmtT(
-        "Cannot launch forwarder: the disc image file no longer exists.\n"
-        "Path: {0}\n\n"
-        "The game may have been moved or deleted. Please remove it from the Wii Menu "
-        "and re-add it.",
-        *disc_path);
+    PanicAlertFmtT("Cannot launch forwarder: the disc image file no longer exists.\n"
+                   "Path: {0}\n\n"
+                   "The game may have been moved or deleted. Please remove it from the Wii Menu "
+                   "and re-add it.",
+                   *disc_path);
     return false;
   }
 
@@ -539,7 +538,11 @@ bool ESDevice::LaunchForwarderTitle(u64 title_id)
 
 bool ESDevice::BootstrapPPC()
 {
-  const bool result = GetEmulationKernel().BootstrapPPC(m_pending_ppc_boot_content_path);
+  // ES may bootstrap during IOS construction, before the kernel's device map is populated.
+  u64 title = 0;
+  m_core.GetTitleId(&title);
+  const bool result = GetEmulationKernel().BootstrapPPC(m_pending_ppc_boot_content_path,
+                                                        title == Titles::SYSTEM_MENU);
   m_pending_ppc_boot_content_path = {};
   return result;
 }

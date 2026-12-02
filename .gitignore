@@ -58,3 +58,8 @@ CMakeUserPresets.json
 /Source/Core/DolphinQt/hack_config.ini
 /Source/Core/DolphinQt/.sav
 /cmake-build*/
+
+# Better Wii Menu DE local validation and release output
+/dist/
+/*.log
+**/__pycache__/

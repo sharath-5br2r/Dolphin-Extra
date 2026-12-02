@@ -809,15 +809,11 @@ if (WIN32)
 endif()
 
 # Handle localization
-if(NOT DISABLE_NLS)
-  find_package(Gettext)
+find_package(Gettext)
 
-  if(WIN32 AND NOT Gettext_FOUND)
-    message(STATUS "Using Gettext from Externals")
-    set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_SOURCE_DIR}/Externals/gettext/msgfmt.exe")
-  endif()
-else()
-  message(STATUS "NLS disabled, skipping localization")
+if(WIN32 AND NOT Gettext_FOUND)
+  message(STATUS "Using Gettext from Externals")
+  set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_SOURCE_DIR}/Externals/gettext/msgfmt.exe")
 endif()
 
 if(NOT DISABLE_NLS AND GETTEXT_MSGFMT_EXECUTABLE)

@@ -8,6 +8,7 @@
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -15,6 +16,7 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QInputDialog>
+#include <QLabel>
 #include <QMenuBar>
 #include <QMimeData>
 #include <QPushButton>
@@ -25,6 +27,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QToolBar>
+#include <QVBoxLayout>
 #include <QWindow>
 #include <QMessageBox>
 #include <QByteArray>
@@ -177,6 +180,8 @@
 
 #include "ui_MainWindow.h"
 
+#include <QInputDialog>
+#include "Common/BetterWiiMenu.h"
 #include "UICommon/DiscordPresence.h"
 #include "UICommon/GameFile.h"
 #include "UICommon/ResourcePack/Manager.h"
@@ -2908,6 +2913,11 @@ void MainWindow::StartGame(const QString& path, ScanForSecondDisc scan,
 void MainWindow::StartGame(const std::string& path, ScanForSecondDisc scan,
                            std::unique_ptr<BootSessionData> boot_session_data)
 {
+  if (path == BetterWiiMenu::MENU_PATH)
+  {
+    BootWiiSystemMenu();
+    return;
+  }
   if (scan == ScanForSecondDisc::Yes)
   {
     std::shared_ptr<const UICommon::GameFile> game = m_game_list->FindGame(path);
@@ -3044,6 +3054,18 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters, bool co
 
     // As long as the shutdown isn't complete, we can't boot, so let's boot later
     m_pending_boot = std::move(parameters);
+    return;
+  }
+
+  if (parameters && std::holds_alternative<BootParameters::NANDTitle>(parameters->parameters) &&
+      std::get<BootParameters::NANDTitle>(parameters->parameters).id == Titles::SYSTEM_MENU &&
+      !WiiForwarder::RepairChannels())
+  {
+    ModalMessageBox::critical(this, tr("Wii Menu channel repair failed"),
+                              tr("The Wii Menu could not safely prepare its game channels.\n"
+                                 "A banner may be unsupported, or its storage unavailable.\n"
+                                 "Use Tools > Repair Wii Menu Channels, or remove the affected "
+                                 "tile and launch its game from the library."));
     return;
   }
 
@@ -3557,8 +3579,101 @@ void MainWindow::PerformOnlineUpdate(const std::string& region)
   Settings::Instance().NANDRefresh();
 }
 
+void MainWindow::MaybeAutoLaunchWiiMenu()
+{
+  if (!Config::Get(Config::MAIN_WII_MENU_AUTO_LAUNCH) || !Core::IsUninitialized(m_system))
+    return;
+
+  QDialog dialog(this);
+  dialog.setWindowTitle(tr("Automatic Wii Menu Launch"));
+  dialog.setWindowModality(Qt::WindowModal);
+  dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->addWidget(new QLabel(tr("The Wii Menu will open automatically in:"), &dialog));
+  auto* countdown = new QLabel(tr("3 seconds"), &dialog);
+  countdown->setAlignment(Qt::AlignCenter);
+  auto font = countdown->font();
+  font.setPointSize(24);
+  font.setBold(true);
+  countdown->setFont(font);
+  layout->addWidget(countdown);
+  auto* enabled = new QCheckBox(tr("Automatically launch Wii Menu on startup"), &dialog);
+  auto option_font = enabled->font();
+  option_font.setPointSize(std::max(11, option_font.pointSize() + 2));
+  enabled->setFont(option_font);
+  enabled->setMinimumHeight(44);
+  enabled->setStyleSheet(QStringLiteral("QCheckBox { spacing: 10px; padding: 6px; }"
+                                        "QCheckBox::indicator { width: 24px; height: 24px; }"));
+  enabled->setChecked(true);
+  layout->addWidget(enabled);
+  auto* help = new QLabel(tr("Uncheck to stay here. To enable it again, right-click the Wii Menu "
+                             "tile in your library."),
+                          &dialog);
+  help->setWordWrap(true);
+  layout->addWidget(help);
+  dialog.setFixedSize(dialog.sizeHint().expandedTo(QSize(360, 0)));
+
+  connect(enabled, &QCheckBox::toggled, &dialog, [&dialog](bool checked) {
+    if (!checked)
+    {
+      Config::SetBase(Config::MAIN_WII_MENU_AUTO_LAUNCH, false);
+      Config::Save();
+      dialog.reject();
+    }
+  });
+  connect(&Settings::Instance(), &Settings::EmulationStateChanged, &dialog,
+          [&dialog](Core::State state) {
+            if (state != Core::State::Uninitialized)
+              dialog.reject();
+          });
+
+  // Use elapsed time so delayed UI events cannot make the countdown run early or drift.
+  QElapsedTimer elapsed;
+  QTimer timer(&dialog);
+  timer.setTimerType(Qt::PreciseTimer);
+  timer.setInterval(100);
+  connect(&timer, &QTimer::timeout, &dialog, [&] {
+    const auto remaining = 3000 - elapsed.elapsed();
+    if (remaining <= 0)
+    {
+      timer.stop();
+      dialog.accept();
+      return;
+    }
+    const auto seconds = (remaining + 999) / 1000;
+    countdown->setText(seconds == 1 ? tr("1 second") : tr("%1 seconds").arg(seconds));
+  });
+  elapsed.start();
+  timer.start();
+  if (dialog.exec() == QDialog::Accepted && Config::Get(Config::MAIN_WII_MENU_AUTO_LAUNCH) &&
+      Core::IsUninitialized(m_system))
+    BootWiiSystemMenu();
+}
+
 void MainWindow::BootWiiSystemMenu()
 {
+  const std::string tmd =
+      File::GetUserPath(D_WIIROOT_IDX) + "title/00000001/00000002/content/title.tmd";
+  if (!File::Exists(tmd))
+  {
+    if (!Core::IsUninitialized(m_system))
+      return;
+    bool accepted = false;
+    const QStringList regions{tr("United States"), tr("Europe"), tr("Japan"), tr("Korea")};
+    const auto selected =
+        QInputDialog::getItem(this, tr("Set up the Wii Menu"),
+                              tr("The Wii Menu is not installed in this profile.\n"
+                                 "Choose a region to download the Wii system software:"),
+                              regions, 0, false, &accepted);
+    if (!accepted)
+      return;
+    const std::array<std::string, 4> codes{"USA", "EUR", "JPN", "KOR"};
+    PerformOnlineUpdate(codes.at(regions.indexOf(selected)));
+    if (!File::Exists(tmd))
+      return;
+  }
+  // Rebuild only while the emulated NAND is closed.
+
   StartGame(std::make_unique<BootParameters>(BootParameters::NANDTitle{Titles::SYSTEM_MENU}));
 }
 

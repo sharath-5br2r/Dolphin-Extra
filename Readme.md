@@ -297,8 +297,11 @@ then exit.
                         formats, then exit.
 ```
 
-```
-Usage: extract [options]...
+1. [Download the latest Windows build](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE/releases/latest).
+2. Extract the entire ZIP into a writable folder. Keep the included files together.
+3. Run `BetterWiiMenuDE.exe`.
+4. Open the Wii Menu from your library. If it is missing, follow the region setup prompt.
+5. Add your game folder and configure your Wii Remote in Dolphin's settings.
 
 Options:
   -h, --help            show this help message and exit

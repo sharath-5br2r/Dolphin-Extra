@@ -1,13 +1,20 @@
-// Copyright 2024 Dolphin Emulator Project
+// Copyright 2026 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/WiiForwarder.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <limits>
+#include <mbedtls/md5.h>
 #include <mutex>
+#include <span>
 #include <string>
 #include <vector>
+#include "Core/Core.h"
+#include "Core/System.h"
 
 #include <fmt/format.h>
 
@@ -23,6 +30,8 @@
 #include "Common/StringUtil.h"
 #include "Common/Swap.h"
 #include "Core/IOS/ES/Formats.h"
+#include "Core/WiiBanner.h"
+#include "Core/WiiMenuBannerHeap.h"
 #include "DiscIO/DiscExtractor.h"
 #include "DiscIO/Enums.h"
 #include "DiscIO/Filesystem.h"
@@ -71,8 +80,124 @@ static Common::IniFile LoadMappingFile()
 
 static bool SaveMappingFile(Common::IniFile& ini)
 {
-  return ini.Save(GetForwarderMappingFilePath());
+  const auto path = GetForwarderMappingFilePath();
+  return ini.Save(path + ".tmp") && File::RenameSync(path + ".tmp", path);
 }
+
+std::string NormalizePath(const std::string& path)
+{
+  std::error_code error;
+  const std::filesystem::path utf8_path(std::u8string(path.begin(), path.end()));
+  auto normalized = std::filesystem::weakly_canonical(utf8_path, error);
+  auto bytes = (error ? utf8_path.lexically_normal() : normalized).generic_u8string();
+  std::string result(bytes.begin(), bytes.end());
+#ifdef _WIN32
+  std::transform(result.begin(), result.end(), result.begin(),
+                 [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+#endif
+  return result;
+}
+
+size_t AvailableSlots(size_t visible_channels)
+{
+  // Four pages of 12 cells; the Disc Channel occupies one cell.
+  return visible_channels >= 47 ? 0 : 47 - visible_channels;
+}
+
+size_t CountVisibleChannels()
+{
+  size_t count = 0;
+  for (const auto* type : {"00010001", "00010002"})
+  {
+    const auto tree =
+        File::ScanDirectoryTree(File::GetUserPath(D_WIIROOT_IDX) + "title/" + type, false);
+    for (const auto& child : tree.children)
+      if (child.isDirectory && File::Exists(child.physicalName + "/content/title.tmd"))
+        ++count;
+  }
+  return count;
+}
+
+bool IsBannerSafe(std::span<const u8> data)
+{
+  if (data.size() < 0x620 || data.size() > 16 * 1024 * 1024 ||
+      std::memcmp(data.data() + 0x40, "IMET", 4) != 0)
+    return false;
+  const size_t base = 0x600;
+  const auto read = [&](size_t offset) -> u32 {
+    return (u32(data[offset]) << 24) | (u32(data[offset + 1]) << 16) |
+           (u32(data[offset + 2]) << 8) | data[offset + 3];
+  };
+  if (read(base) != 0x55aa382d)
+    return false;
+  const size_t root = read(base + 4);
+  if (root > data.size() - base - 12)
+    return false;
+  const size_t node = base + root;
+  const size_t count = read(node + 8);
+  if (count == 0 || count > 4096 || count > (data.size() - node) / 12)
+    return false;
+  const size_t strings = node + count * 12;
+  bool banner = false, icon = false;
+  for (size_t i = 1; i < count; ++i)
+  {
+    const size_t entry = node + i * 12;
+    const size_t name_offset = read(entry) & 0xffffff;
+    if (name_offset >= data.size() - strings)
+      return false;
+    const auto* name = reinterpret_cast<const char*>(data.data() + strings + name_offset);
+    const size_t remaining = data.size() - strings - name_offset;
+    const auto* end = static_cast<const char*>(std::memchr(name, 0, remaining));
+    if (!end)
+      return false;
+    if (data[entry] == 1)
+    {
+      if (read(entry + 8) > count || read(entry + 8) <= i)
+        return false;
+      continue;
+    }
+    if (data[entry] != 0)
+      return false;
+    const size_t offset = read(entry + 4), length = read(entry + 8);
+    if (offset > data.size() - base || length > data.size() - base - offset || length == 0)
+      return false;
+    const std::string_view filename(name, end - name);
+    if (filename == "banner.bin" || filename == "icon.bin" || filename == "sound.bin")
+    {
+      const size_t payload = base + offset;
+      if (length < 32 || std::memcmp(data.data() + payload, "IMD5", 4) != 0 ||
+          read(payload + 4) != length - 32)
+        return false;
+      std::array<u8, 16> digest{};
+      if (mbedtls_md5_ret(data.data() + payload + 32, length - 32, digest.data()) != 0 ||
+          !std::equal(digest.begin(), digest.end(), data.begin() + payload + 16))
+        return false;
+    }
+    if (filename == "banner.bin")
+      banner = true;
+    if (filename == "icon.bin")
+      icon = true;
+  }
+  return banner && icon;
+}
+
+static bool OwnsChannel(u64 title, std::string_view directory = "content")
+{
+  if (static_cast<u32>(title >> 32) != FORWARDER_TITLE_TYPE)
+    return false;
+  const auto path = Common::GetTitlePath(title, Common::FromWhichRoot::Configured) + "/" +
+                    std::string(directory) + "/00000000.app";
+  if (File::GetSize(path) > 16 * 1024 * 1024)
+    return false;
+  std::string content;
+  if (!File::ReadFileToString(path, content))
+    return false;
+  const auto marker = content.rfind("DFWD");
+  return marker != std::string::npos && marker + 5 < content.size() && content.back() == 0 &&
+         IsBannerSafe(std::span(reinterpret_cast<const u8*>(content.data()), marker));
+}
+
+static std::mutex s_storage_mutex;
 
 // --- Title ID generation ---
 
@@ -80,8 +205,8 @@ u64 GenerateForwarderTitleID(const std::string& game_id)
 {
   // Hash the game ID to produce a deterministic lower-32 value.
   // Use first 4 bytes of SHA1 XOR'd with our magic to avoid collisions with real channels.
-  const auto hash = Common::SHA1::CalculateDigest(
-      reinterpret_cast<const u8*>(game_id.data()), game_id.size());
+  const auto hash =
+      Common::SHA1::CalculateDigest(reinterpret_cast<const u8*>(game_id.data()), game_id.size());
   u32 low32 = 0;
   low32 |= static_cast<u32>(hash[0]) << 24;
   low32 |= static_cast<u32>(hash[1]) << 16;
@@ -95,7 +220,7 @@ u64 GenerateForwarderTitleID(const std::string& game_id)
 bool IsForwarderTitle(u64 title_id)
 {
   const auto forwarders = GetInstalledForwarders();
-  return forwarders.find(title_id) != forwarders.end();
+  return forwarders.find(title_id) != forwarders.end() && OwnsChannel(title_id);
 }
 
 std::optional<std::string> GetDiscImagePath(u64 forwarder_title_id)
@@ -112,7 +237,7 @@ bool IsForwarderInstalled(const std::string& disc_image_path)
   const auto forwarders = GetInstalledForwarders();
   for (const auto& [tid, path] : forwarders)
   {
-    if (path == disc_image_path)
+    if (NormalizePath(path) == NormalizePath(disc_image_path) && OwnsChannel(tid))
       return true;
   }
   return false;
@@ -129,7 +254,8 @@ std::map<u64, std::string> GetInstalledForwarders()
   for (const auto& [key, value] : section->GetValues())
   {
     u64 title_id = 0;
-    if (TryParse(std::string("0x") + key, &title_id))
+    if (key.size() == 16 && TryParse(key, &title_id, 16) &&
+        static_cast<u32>(title_id >> 32) == FORWARDER_TITLE_TYPE)
       result[title_id] = value;
   }
   return result;
@@ -139,10 +265,9 @@ std::map<u64, std::string> GetInstalledForwarders()
 
 // Build a fakesigned TMD blob for a forwarder channel.
 static std::vector<u8> BuildForwarderTMD(u64 forwarder_title_id, u64 ios_id,
-                                          const std::vector<u8>& content_data)
+                                         std::span<const u8> content_data)
 {
-  // TMD = TMDHeader + 1 Content entry
-  const size_t tmd_size = sizeof(IOS::ES::TMDHeader) + sizeof(IOS::ES::Content);
+  const std::size_t tmd_size = sizeof(IOS::ES::TMDHeader) + sizeof(IOS::ES::Content);
   std::vector<u8> tmd_bytes(tmd_size, 0);
 
   auto* header = reinterpret_cast<IOS::ES::TMDHeader*>(tmd_bytes.data());
@@ -167,8 +292,8 @@ static std::vector<u8> BuildForwarderTMD(u64 forwarder_title_id, u64 ios_id,
   header->boot_index = Common::swap16(static_cast<u16>(0));
 
   // Content entry
-  auto* content = reinterpret_cast<IOS::ES::Content*>(
-      tmd_bytes.data() + sizeof(IOS::ES::TMDHeader));
+  auto* content =
+      reinterpret_cast<IOS::ES::Content*>(tmd_bytes.data() + sizeof(IOS::ES::TMDHeader));
   content->id = 0;
   content->index = 0;
   content->type = Common::swap16(static_cast<u16>(0x0001));  // Normal content
@@ -205,18 +330,17 @@ static std::vector<u8> BuildForwarderTicket(u64 forwarder_title_id)
   ticket->common_key_index = 0;
 
   // Grant access to all contents
-  std::memset(ticket->content_access_permissions, 0xFF,
-              sizeof(ticket->content_access_permissions));
+  std::memset(ticket->content_access_permissions, 0xFF, sizeof(ticket->content_access_permissions));
 
   return ticket_bytes;
 }
 
 // Extract the full opening.bnr from the disc image. This contains the IMET header
-// plus the U8 archive with icon.bin, banner.bin, and sound.bin — giving us the
+// plus the U8 archive with icon.bin, banner.bin, and sound.bin â€” giving us the
 // animated banner, icon, and sound that the Wii Menu displays for channels.
-// Falls back to a minimal text-only IMET if extraction fails.
+// Missing or malformed banners are rejected by the installer.
 static std::vector<u8> ExtractOpeningBnr(const DiscIO::Volume& volume,
-                                          const DiscIO::Partition& partition)
+                                         const DiscIO::Partition& partition)
 {
   const DiscIO::FileSystem* fs = volume.GetFileSystem(partition);
   if (!fs)
@@ -227,12 +351,12 @@ static std::vector<u8> ExtractOpeningBnr(const DiscIO::Volume& volume,
     return {};
 
   const u64 file_size = file_info->GetSize();
-  if (file_size < 0x600)  // Must be at least IMET header size
+  if (file_size < 0x620 || file_size > 16 * 1024 * 1024)  // Must be at least IMET header size
     return {};
 
   std::vector<u8> data(file_size);
-  const u64 bytes_read = DiscIO::ReadFile(volume, partition, file_info.get(),
-                                           data.data(), file_size);
+  const u64 bytes_read =
+      DiscIO::ReadFile(volume, partition, file_info.get(), data.data(), file_size);
   if (bytes_read != file_size)
     return {};
 
@@ -243,246 +367,324 @@ static std::vector<u8> ExtractOpeningBnr(const DiscIO::Volume& volume,
   return data;
 }
 
-// Build a minimal text-only IMET content as fallback when opening.bnr can't be extracted.
-static std::vector<u8> BuildMinimalIMET(
-    const std::map<DiscIO::Language, std::string>& long_names)
+static bool WriteBytes(const std::string& path, std::span<const u8> bytes)
 {
-  constexpr size_t IMET_SIZE = 0x600;
-  constexpr size_t IMET_NAMES_OFFSET = 0x60;
-  constexpr size_t NAME_CHARS = 42;
-  constexpr size_t NUM_LANGUAGES = 10;
-
-  std::vector<u8> content(IMET_SIZE, 0);
-
-  // IMET magic at 0x40
-  content[0x40] = 'I';
-  content[0x41] = 'M';
-  content[0x42] = 'E';
-  content[0x43] = 'T';
-
-  // Fixed size field
-  const u32 imet_size_be = Common::swap32(static_cast<u32>(IMET_SIZE));
-  std::memcpy(&content[0x44], &imet_size_be, 4);
-
-  // Unknown field = 3
-  const u32 three_be = Common::swap32(static_cast<u32>(3));
-  std::memcpy(&content[0x48], &three_be, 4);
-
-  const DiscIO::Language lang_order[] = {
-      DiscIO::Language::Japanese, DiscIO::Language::English,  DiscIO::Language::German,
-      DiscIO::Language::French,   DiscIO::Language::Spanish,  DiscIO::Language::Italian,
-      DiscIO::Language::Dutch,    DiscIO::Language::SimplifiedChinese,
-      DiscIO::Language::TraditionalChinese, DiscIO::Language::Korean,
-  };
-
-  std::string fallback_name = "Disc Game";
-  auto en_it = long_names.find(DiscIO::Language::English);
-  if (en_it != long_names.end() && !en_it->second.empty())
-    fallback_name = en_it->second;
-  else if (!long_names.empty())
-    fallback_name = long_names.begin()->second;
-
-  for (size_t lang_idx = 0; lang_idx < NUM_LANGUAGES; lang_idx++)
-  {
-    std::string name = fallback_name;
-    auto it = long_names.find(lang_order[lang_idx]);
-    if (it != long_names.end() && !it->second.empty())
-      name = it->second;
-
-    const auto utf16 = UTF8ToUTF16(name);
-    const size_t chars_to_write = std::min(utf16.size(), NAME_CHARS - 1);
-    const size_t offset = IMET_NAMES_OFFSET + lang_idx * NAME_CHARS * 2;
-
-    for (size_t i = 0; i < chars_to_write; i++)
-    {
-      const u16 ch = Common::swap16(static_cast<u16>(utf16[i]));
-      std::memcpy(&content[offset + i * 2], &ch, 2);
-    }
-  }
-
-  return content;
+  if (!File::CreateFullPath(path))
+    return false;
+  File::IOFile output(path, "wb");
+  return output && output.WriteBytes(bytes.data(), bytes.size()) && output.Flush() &&
+         output.Close();
 }
 
-// Build the forwarder channel content. Tries to extract the real opening.bnr from
-// the disc (with animated banner, icon, and sound). Falls back to a minimal IMET
-// with just the game name if extraction fails. Appends the DFWD marker + disc path.
-static std::vector<u8> BuildForwarderContent(
-    const DiscIO::Volume& volume,
-    const DiscIO::Partition& partition,
-    const std::map<DiscIO::Language, std::string>& long_names,
-    const std::string& disc_image_path)
+// Revalidate every owned icon; recover older compatibility conversions from original resources.
+// Retained old content also provides recovery if publication is interrupted between renames.
+static bool RepairChannelIcons(Common::IniFile& ini)
 {
-  // Try to get the real opening.bnr with full animated banner
-  std::vector<u8> content = ExtractOpeningBnr(volume, partition);
-
-  if (content.empty())
+  const size_t heap_size = GetProfileIconHeapSize();
+  auto candidates = GetInstalledForwarders();
+  std::vector<u64> legacy_ids;
+  // These extra IDs only recover quarantine directories created by the older MP9-specific policy.
+  for (char region = 'A'; region <= 'Z'; ++region)
   {
-    WARN_LOG_FMT(CORE, "WiiForwarder: Could not extract opening.bnr, using minimal IMET");
-    content = BuildMinimalIMET(long_names);
+    const std::string game_id = std::string("SSQ") + region + "01";
+    const u64 id = GenerateForwarderTitleID(game_id);
+    legacy_ids.push_back(id);
+    candidates.try_emplace(id, "");
   }
-  else
+  for (const auto& [id, mapped_path] : candidates)
   {
-    INFO_LOG_FMT(CORE, "WiiForwarder: Extracted opening.bnr ({} bytes) with full animated banner",
-                 content.size());
+    const auto key = fmt::format("{:016x}", id);
+    const auto title = Common::GetTitlePath(id, Common::FromWhichRoot::Configured);
+    const auto active = title + "/content";
+    const auto backup = title + "/content.before-icon-format-2";
+    const auto stage = title + "/content.icon-fix";
+    std::string source;
+    for (const auto* directory : {"content", "content.before-icon-format-2",
+                                  "content.before-icon-fix", "content.quarantined"})
+    {
+      if (((std::string_view(directory) == "content.before-icon-fix" ||
+            std::string_view(directory) == "content.before-icon-format-2") &&
+           !ini.Exists("IconFix", key)) ||
+          (std::string_view(directory) == "content.quarantined" && ini.Exists("IconRepaired", key)))
+        continue;
+      if (OwnsChannel(id, directory))
+      {
+        source = title + "/" + directory;
+        break;
+      }
+    }
+    if (source.empty())
+      continue;
+    // A genuine active title must never be replaced by a leftover archived forwarder.
+    if (source != active && File::Exists(active))
+      return false;
+    std::string bytes, metadata;
+    if (!File::ReadFileToString(source + "/00000000.app", bytes) ||
+        !File::ReadFileToString(source + "/title.tmd", metadata))
+      return false;
+    const auto marker = bytes.rfind("DFWD");
+    int format = 0;
+    ini.GetOrCreateSection("IconFormat")->Get(key, &format, 0);
+    const std::string path = bytes.substr(marker + 4, bytes.size() - marker - 5);
+    std::vector<u8> original;
+    // Restore the full disc icon when upgrading 1.1.1's deliberately simplified tile.
+    if (format < 2)
+    {
+      auto volume = DiscIO::CreateVolume(path);
+      if (volume && volume->GetVolumeType() == DiscIO::Platform::WiiDisc &&
+          GenerateForwarderTitleID(volume->GetGameID(volume->GetGamePartition())) == id)
+        original = ExtractOpeningBnr(*volume, volume->GetGamePartition());
+      if (original.empty() && OwnsChannel(id, "content.before-icon-fix"))
+      {
+        std::string archived;
+        if (File::ReadFileToString(title + "/content.before-icon-fix/00000000.app", archived))
+        {
+          const auto end = archived.rfind("DFWD");
+          if (archived.substr(end + 4) == bytes.substr(marker + 4))
+            original.assign(archived.begin(), archived.begin() + end);
+        }
+      }
+    }
+    const auto input = original.empty() ?
+                           std::span(reinterpret_cast<const u8*>(bytes.data()), marker) :
+                           std::span<const u8>(original);
+    const auto prepared = PrepareChannelBanner("", input, heap_size);
+    if (!prepared)
+      return false;
+    const IOS::ES::TMDReader old_tmd(std::vector<u8>(metadata.begin(), metadata.end()));
+    if (!old_tmd.IsValid() || old_tmd.GetTitleId() != id)
+      return false;
+    if (!File::Exists(Common::GetTicketFileName(id, Common::FromWhichRoot::Configured)))
+      return false;
+    const bool unchanged =
+        source == active && prepared->size() == marker &&
+        std::equal(prepared->begin(), prepared->end(), reinterpret_cast<const u8*>(bytes.data()));
+    if (!unchanged)
+    {
+      ini.GetOrCreateSection("IconFix")->Set(key, true);
+      if (!SaveMappingFile(ini))
+        return false;
+      auto content = *prepared;
+      content.insert(content.end(), bytes.begin() + marker, bytes.end());
+      const auto tmd = BuildForwarderTMD(id, old_tmd.GetIOSId(), content);
+      // Only remove our partial stage after ownership of the original has been established.
+      if (File::Exists(stage) && !File::DeleteDirRecursively(stage))
+        return false;
+      if (!WriteBytes(stage + "/00000000.app", content) || !WriteBytes(stage + "/title.tmd", tmd))
+        return false;
+      if (source == active && (File::Exists(backup) || !File::RenameSync(active, backup)))
+        return false;
+      if (!File::RenameSync(stage, active))
+        return false;
+      INFO_LOG_FMT(CORE, "Updated channel icon compatibility: {}", path);
+    }
+    ini.GetOrCreateSection("Forwarders")->Set(key, path);
+    ini.DeleteKey("Excluded", key);
+    ini.GetOrCreateSection("IconRepaired")->Set(key, true);
+    // An offline 1.1.1 tile can remain usable in its old form. Retry its full-art restoration
+    // when the disc/backup returns instead of marking that migration complete prematurely.
+    if (format >= 2 || !original.empty() ||
+        std::find(legacy_ids.begin(), legacy_ids.end(), id) == legacy_ids.end())
+      ini.GetOrCreateSection("IconFormat")->Set(key, 2);
+    ini.DeleteKey("IconFix", key);
   }
-
-  // Append DFWD marker + disc image path after the banner content
-  const size_t banner_size = content.size();
-  const size_t path_section_size = 4 + disc_image_path.size() + 1;  // "DFWD" + path + null
-  content.resize(banner_size + path_section_size, 0);
-
-  content[banner_size + 0] = 'D';
-  content[banner_size + 1] = 'F';
-  content[banner_size + 2] = 'W';
-  content[banner_size + 3] = 'D';
-  std::memcpy(&content[banner_size + 4], disc_image_path.c_str(), disc_image_path.size() + 1);
-
-  return content;
+  return true;
 }
 
 // --- Install/Uninstall ---
 
-bool InstallForwarder(const std::string& disc_image_path, bool silent)
+bool InstallForwarder(const std::string& path, bool silent)
 {
-  // Open the disc image and extract metadata
-  std::unique_ptr<DiscIO::Volume> volume = DiscIO::CreateVolume(disc_image_path);
-  if (!volume)
-  {
-    ERROR_LOG_FMT(CORE, "WiiForwarder: Failed to open disc image: {}", disc_image_path);
-    if (!silent)
-      PanicAlertFmtT("Failed to open disc image: {0}", disc_image_path);
-    return false;
-  }
-
-  if (volume->GetVolumeType() != DiscIO::Platform::WiiDisc)
+  auto volume = DiscIO::CreateVolume(path);
+  if (!volume || volume->GetVolumeType() != DiscIO::Platform::WiiDisc)
   {
     if (!silent)
-      PanicAlertFmtT("Only Wii disc images can be added to the Wii Menu.");
+      PanicAlertFmtT("Only readable Wii disc images can be added to the Wii Menu.");
     return false;
   }
+  const auto partition = volume->GetGamePartition();
+  const auto& tmd = volume->GetTMD(partition);
+  return InstallChannel({volume->GetGameID(partition), path, ExtractOpeningBnr(*volume, partition),
+                         tmd.IsValid() ? tmd.GetIOSId() : 0x0000000100000038},
+                        silent);
+}
 
-  const DiscIO::Partition game_partition = volume->GetGamePartition();
-  const std::string game_id = volume->GetGameID(game_partition);
-  if (game_id.empty())
-  {
-    ERROR_LOG_FMT(CORE, "WiiForwarder: Could not read game ID from disc image: {}", disc_image_path);
+bool InstallChannel(const ChannelData& source, bool silent)
+{
+  const auto& disc_image_path = source.path;
+  const auto& game_id = source.game_id;
+  std::lock_guard lock(s_storage_mutex);
+  const auto fail = [&](const std::string& message) {
+    ERROR_LOG_FMT(CORE, "WiiForwarder: {}", message);
     if (!silent)
-      PanicAlertFmtT("Could not read game ID from disc image.");
+      PanicAlertFmtT("{0}", message);
     return false;
-  }
-
-  // Check if already installed
-  if (IsForwarderInstalled(disc_image_path))
+  };
+  if (!Core::IsUninitialized(Core::System::GetInstance()))
+    return fail("Stop emulation before changing Wii Menu channels.");
+  if (!File::Exists(File::GetUserPath(D_WIIROOT_IDX) + "title/00000001/00000002/content/title.tmd"))
+    return fail("Install the Wii Menu first by opening the Wii Menu tile in your library.");
+  if (game_id.size() != 6)
+    return fail("The disc image has an invalid game ID.");
+  const u64 title = GenerateForwarderTitleID(game_id);
+  const auto key = fmt::format("{:016x}", title);
+  auto ini = LoadMappingFile();
+  if (silent && ini.Exists("Excluded", key))
+    return false;
+  const auto mapping = GetInstalledForwarders();
+  if (const auto old = mapping.find(title); old != mapping.end() && OwnsChannel(title))
   {
-    if (!silent)
-      PanicAlertFmtT("This game is already added to the Wii Menu.");
-    return false;
+    // Same game at another path: deduplicate while the original is online; relink if it moved.
+    if (!File::Exists(old->second))
+    {
+      ini.GetOrCreateSection("Forwarders")->Set(key, NormalizePath(disc_image_path));
+      if (!SaveMappingFile(ini))
+        return fail("Could not save the relocated game's path.");
+    }
+    return true;
   }
-
-  // Generate forwarder title ID
-  const u64 forwarder_title_id = GenerateForwarderTitleID(game_id);
-
-  // Get game names for banner
-  const auto long_names = volume->GetLongNames();
-
-  // Get IOS version from the disc's TMD
-  const IOS::ES::TMDReader& disc_tmd = volume->GetTMD(game_partition);
-  u64 ios_id = 0x0000000100000038;  // Default to IOS56
-  if (disc_tmd.IsValid())
-    ios_id = disc_tmd.GetIOSId();
-
-  // Build content with real animated banner from disc (or fallback to minimal IMET)
-  const std::vector<u8> content_data =
-      BuildForwarderContent(*volume, game_partition, long_names, disc_image_path);
-
-  // Build synthetic TMD and Ticket
-  const std::vector<u8> tmd_bytes = BuildForwarderTMD(forwarder_title_id, ios_id, content_data);
-  const std::vector<u8> ticket_bytes = BuildForwarderTicket(forwarder_title_id);
-
-  // Write directly to NAND filesystem instead of using ES import APIs,
-  // because the ES pipeline expects encrypted content and would garble our
-  // unencrypted forwarder data during the decryption step.
-
-  const auto configured_root = Common::FromWhichRoot::Configured;
-
-  // Create title directories
-  const std::string title_path = Common::GetTitlePath(forwarder_title_id, configured_root);
-  const std::string content_path = Common::GetTitleContentPath(forwarder_title_id, configured_root);
-  const std::string data_path = Common::GetTitleDataPath(forwarder_title_id, configured_root);
-  File::CreateFullPath(content_path + "/");
-  File::CreateFullPath(data_path + "/");
-
-  // Write ticket
-  const std::string ticket_path = Common::GetTicketFileName(forwarder_title_id, configured_root);
-  File::CreateFullPath(ticket_path);
-  if (!File::IOFile(ticket_path, "wb").WriteBytes(ticket_bytes.data(), ticket_bytes.size()))
-  {
-    ERROR_LOG_FMT(CORE, "WiiForwarder: Failed to write ticket to {}", ticket_path);
-    if (!silent)
-      PanicAlertFmtT("Failed to install forwarder: could not write ticket.");
-    return false;
-  }
-
-  // Write TMD
-  const std::string tmd_path = Common::GetTMDFileName(forwarder_title_id, configured_root);
-  if (!File::IOFile(tmd_path, "wb").WriteBytes(tmd_bytes.data(), tmd_bytes.size()))
-  {
-    ERROR_LOG_FMT(CORE, "WiiForwarder: Failed to write TMD to {}", tmd_path);
-    File::Delete(ticket_path);
-    if (!silent)
-      PanicAlertFmtT("Failed to install forwarder: could not write TMD.");
-    return false;
-  }
-
-  // Write content file (00000000.app)
-  const std::string app_path = content_path + "/00000000.app";
-  if (!File::IOFile(app_path, "wb").WriteBytes(content_data.data(), content_data.size()))
-  {
-    ERROR_LOG_FMT(CORE, "WiiForwarder: Failed to write content to {}", app_path);
-    File::Delete(ticket_path);
-    File::Delete(tmd_path);
-    if (!silent)
-      PanicAlertFmtT("Failed to install forwarder: could not write content.");
-    return false;
-  }
-
-  // Save mapping to INI file
-  Common::IniFile ini = LoadMappingFile();
-  Common::IniFile::Section* section = ini.GetOrCreateSection("Forwarders");
-  section->Set(fmt::format("{:016x}", forwarder_title_id), disc_image_path);
-  SaveMappingFile(ini);
-
-  INFO_LOG_FMT(CORE, "WiiForwarder: Installed forwarder {:016x} for '{}'", forwarder_title_id,
-               disc_image_path);
+  const auto root = Common::FromWhichRoot::Configured;
+  const auto title_path = Common::GetTitlePath(title, root);
+  const auto ticket = Common::GetTicketFileName(title, root);
+  if (File::Exists(title_path + "/content") || File::Exists(ticket) ||
+      (File::Exists(title_path) && !ini.Exists("Excluded", key)))
+    return fail("This title ID is already occupied. Existing channels will not be overwritten.");
+  if (AvailableSlots(CountVisibleChannels()) == 0)
+    return fail(
+        "The Wii Menu is full (48 tiles including the Disc Channel). Remove a channel first.");
+  const auto prepared = PrepareChannelBanner(game_id, source.banner, GetProfileIconHeapSize());
+  if (!prepared)
+    return fail("This game's banner cannot be safely prepared for the Wii Menu. Launch it from the "
+                "library.");
+  auto content = *prepared;
+  const std::string marker = "DFWD" + disc_image_path;
+  content.insert(content.end(), marker.begin(), marker.end());
+  content.push_back(0);
+  const auto ios = source.ios;
+  const auto tmd = BuildForwarderTMD(title, ios, content);
+  const auto ticket_data = BuildForwarderTicket(title);
+  const auto stage = title_path + ".installing";
+  if (File::Exists(stage))
+    return fail(
+        "An interrupted channel install needs recovery. Use Tools > Repair Wii Menu Channels.");
+  // Journal first, so a partial stage is recoverable after a failed write or process exit.
+  ini.GetOrCreateSection("Pending")->Set(key, NormalizePath(disc_image_path));
+  if (!SaveMappingFile(ini))
+    return fail("Could not save the channel mapping; no channel was installed.");
+  if (!WriteBytes(stage + "/content/00000000.app", content) ||
+      !WriteBytes(stage + "/content/title.tmd", tmd) ||
+      !WriteBytes(stage + "/ticket.tik", ticket_data))
+    return fail("Could not stage the channel. Check space and permissions, then repair channels.");
+  if (!File::CreateFullPath(ticket) || !File::CreateFullPath(title_path + "/data/") ||
+      !File::RenameSync(stage + "/ticket.tik", ticket) ||
+      !File::RenameSync(stage + "/content", title_path + "/content"))
+    return fail("Channel publication failed. Use Tools > Repair Wii Menu Channels to recover.");
+  File::DeleteDirRecursively(stage);
+  ini.GetOrCreateSection("Forwarders")->Set(key, NormalizePath(disc_image_path));
+  ini.GetOrCreateSection("IconFormat")->Set(key, 2);
+  ini.DeleteKey("Pending", key);
+  ini.DeleteKey("Excluded", key);
+  if (!SaveMappingFile(ini))
+    return fail("The channel was written but its mapping could not be finalized. Repair channels "
+                "to finish.");
   return true;
 }
 
-bool UninstallForwarder(u64 forwarder_title_id)
+bool RepairChannels()
 {
-  if (!IsForwarderTitle(forwarder_title_id))
-  {
-    PanicAlertFmtT("Cannot uninstall: title is not a forwarder channel.");
+  std::lock_guard lock(s_storage_mutex);
+  if (!Core::IsUninitialized(Core::System::GetInstance()))
     return false;
+  auto ini = LoadMappingFile();
+  // Finish an interrupted explicit removal before considering another sync.
+  if (const auto* removals = ini.GetSection("Removing"))
+  {
+    const auto entries = removals->GetValues();
+    for (const auto& [key, ignored] : entries)
+    {
+      u64 id = 0;
+      if (key.size() != 16 || !TryParse(key, &id, 16) ||
+          static_cast<u32>(id >> 32) != FORWARDER_TITLE_TYPE)
+        return false;
+      const auto title = Common::GetTitlePath(id, Common::FromWhichRoot::Configured);
+      const auto ticket = Common::GetTicketFileName(id, Common::FromWhichRoot::Configured);
+      const auto removed = title + "/content.removing";
+      if (OwnsChannel(id) && !File::RenameSync(title + "/content", removed))
+        return false;
+      if (File::Exists(ticket) && !File::Delete(ticket))
+        return false;
+      if (File::Exists(removed) && !File::DeleteDirRecursively(removed))
+        return false;
+      ini.DeleteKey("Forwarders", key);
+      ini.GetOrCreateSection("Excluded")->Set(key, true);
+      ini.DeleteKey("IconFix", key);
+      ini.GetOrCreateSection("IconRepaired")->Set(key, true);
+      ini.DeleteKey("Removing", key);
+    }
   }
-
-  // Remove from NAND by deleting the title directory and ticket from the host filesystem
-
-  // Delete title directory
-  const std::string title_path = Common::GetTitlePath(forwarder_title_id, Common::FromWhichRoot::Configured);
-  File::DeleteDirRecursively(title_path);
-
-  // Delete ticket
-  const std::string ticket_path = Common::GetTicketFileName(forwarder_title_id, Common::FromWhichRoot::Configured);
-  File::Delete(ticket_path);
-
-  // Remove from mapping file
-  Common::IniFile ini = LoadMappingFile();
-  Common::IniFile::Section* section = ini.GetOrCreateSection("Forwarders");
-  section->Delete(fmt::format("{:016x}", forwarder_title_id));
-  SaveMappingFile(ini);
-
-  INFO_LOG_FMT(CORE, "WiiForwarder: Uninstalled forwarder {:016x}", forwarder_title_id);
-  return true;
+  const auto* pending = ini.GetSection("Pending");
+  if (!pending)
+    return RepairChannelIcons(ini) && SaveMappingFile(ini);
+  const auto values = pending->GetValues();
+  for (const auto& [key, path] : values)
+  {
+    u64 id = 0;
+    if (key.size() != 16 || !TryParse(key, &id, 16) ||
+        static_cast<u32>(id >> 32) != FORWARDER_TITLE_TYPE)
+      return false;
+    const auto title = Common::GetTitlePath(id, Common::FromWhichRoot::Configured);
+    const auto ticket = Common::GetTicketFileName(id, Common::FromWhichRoot::Configured);
+    if (OwnsChannel(id) && File::Exists(ticket))
+      ini.GetOrCreateSection("Forwarders")->Set(key, path);
+    else
+    {
+      // Only incomplete titles with our marker can be removed, never unrelated content.
+      if (File::Exists(title + "/content"))
+        return false;
+      if (File::Exists(ticket) && !File::Delete(ticket))
+        return false;
+      if (File::Exists(title + ".installing") && !File::DeleteDirRecursively(title + ".installing"))
+        return false;
+    }
+    ini.DeleteKey("Pending", key);
+    if (File::Exists(title + ".installing") && !File::DeleteDirRecursively(title + ".installing"))
+      return false;
+  }
+  return RepairChannelIcons(ini) && SaveMappingFile(ini);
 }
 
+bool UninstallForwarder(u64 title)
+{
+  std::lock_guard lock(s_storage_mutex);
+  if (!Core::IsUninitialized(Core::System::GetInstance()) || !IsForwarderTitle(title) ||
+      !OwnsChannel(title))
+    return false;
+  auto ini = LoadMappingFile();
+  const auto key = fmt::format("{:016x}", title);
+  const auto path = Common::GetTitlePath(title, Common::FromWhichRoot::Configured);
+  const auto ticket = Common::GetTicketFileName(title, Common::FromWhichRoot::Configured);
+  // Move content aside before committing the mapping. Preserve the data directory (saves).
+  const auto content = path + "/content";
+  const auto removed = path + "/content.removing";
+  if (File::Exists(removed))
+    return false;
+  ini.GetOrCreateSection("Removing")->Set(key, true);
+  if (!SaveMappingFile(ini) || !File::RenameSync(content, removed))
+    return false;
+  ini.DeleteKey("Forwarders", key);
+  ini.GetOrCreateSection("Excluded")->Set(key, true);
+  ini.DeleteKey("IconFix", key);
+  ini.GetOrCreateSection("IconRepaired")->Set(key, true);
+  if (!SaveMappingFile(ini))
+  {
+    File::RenameSync(removed, content);
+    return false;
+  }
+  const bool ticket_ok = !File::Exists(ticket) || File::Delete(ticket);
+  const bool content_ok = File::DeleteDirRecursively(removed);
+  if (!ticket_ok || !content_ok)
+    return false;
+  ini.DeleteKey("Removing", key);
+  return SaveMappingFile(ini);
+}
 }  // namespace WiiForwarder

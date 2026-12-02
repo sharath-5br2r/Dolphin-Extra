@@ -67,7 +67,6 @@
 #include "DolphinQt/Settings.h"
 #include "DolphinQt/Updater.h"
 
-#include "UICommon/AutoUpdate.h"
 #include "UICommon/GameFile.h"
 #include <qprocess.h>
 
@@ -692,22 +691,11 @@ void MenuBar::AddHelpMenu()
         QUrl(QStringLiteral("https://bugs.dolphin-emu.org/projects/emulator")));
   });
 
-#ifdef SHOW_UPDATER
   help_menu->insertSeparator(m_ui.actionHelpAbout);
   auto* const check_for_updates =
-      new QAction(Resources::GetThemeIcon("update"), tr("Check For &Updates..."), help_menu);
+      new QAction(Resources::GetThemeIcon("update"), tr("Check for &Fork Updates..."), help_menu);
   help_menu->insertAction(m_ui.actionHelpAbout, check_for_updates);
-  connect(check_for_updates, &QAction::triggered, this, &MenuBar::ShowUpdateDialog);
-#else
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
-  {
-    help_menu->insertSeparator(m_ui.actionHelpAbout);
-    auto* const check_for_updates =
-        new QAction(Resources::GetThemeIcon("update"), tr("&Check for Updates..."), help_menu);
-    help_menu->insertAction(m_ui.actionHelpAbout, check_for_updates);
-    connect(check_for_updates, &QAction::triggered, this, &MenuBar::InstallUpdateManually);
-  }
-#endif
+  connect(check_for_updates, &QAction::triggered, this, &MenuBar::InstallUpdateManually);
 
 #ifndef __APPLE__
   help_menu->insertSeparator(m_ui.actionHelpAbout);

@@ -590,6 +590,10 @@ add_library(core
   WC24PatchEngine.h
   WiiForwarder.cpp
   WiiForwarder.h
+  WiiBanner.cpp
+  WiiBanner.h
+  WiiMenuBannerHeap.cpp
+  WiiMenuBannerHeap.h
   WiiRoot.cpp
   WiiRoot.h
   WiiUtils.cpp

@@ -28,6 +28,8 @@ namespace UICommon
 class GameFile;
 }
 
+class QTimer;
+
 class GameListModel final : public QAbstractTableModel
 {
   Q_OBJECT
@@ -53,6 +55,7 @@ public:
 
   // Using a custom sort role as it sometimes differs slightly from the default Qt::DisplayRole.
   static constexpr int SORT_ROLE = Qt::UserRole;
+  static constexpr int WII_MENU_ROLE = Qt::UserRole + 1;
 
   enum class Column
   {
@@ -106,6 +109,7 @@ private:
 
   void OnEmulationStateChanged(Core::State state);
   void RebuildDiscGroups(bool setting_changed = false);
+  void SyncForwarders();
 
   QStringList m_tag_list;
   QMap<QString, QVariant> m_game_tags;
@@ -120,4 +124,6 @@ private:
   std::optional<DiscIO::Platform> m_platform_filter;
   std::optional<DiscIO::Region> m_region_filter;
   float m_scale = 1.0;
+  QTimer* m_sync_timer = nullptr;
+  bool m_syncing = false;
 };

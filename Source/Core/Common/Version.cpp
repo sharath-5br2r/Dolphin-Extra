@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "Common/BetterWiiMenu.h"
 #include "Common/scmrev.h"
 
 namespace Common
@@ -21,7 +22,8 @@ namespace Common
 
 const std::string& GetEmulatorName()
 {
-  static const std::string emulator_name = EMULATOR_NAME;
+  static const std::string emulator_name =
+      std::string("Better Wii Menu DE ") + BetterWiiMenu::VERSION + " (Dolphin)";
   return emulator_name;
 }
 
@@ -30,7 +32,7 @@ const std::string& GetScmRevStr()
   static const std::string scm_rev_str = EMULATOR_NAME " "
 
 #ifdef __INTEL_COMPILER
-      BUILD_TYPE_STR SCM_DESC_STR "-ICC";
+                                         BUILD_TYPE_STR SCM_DESC_STR "-ICC";
 #else
       BUILD_TYPE_STR SCM_DESC_STR "";
 #endif
@@ -57,7 +59,7 @@ const std::string& GetScmBranchStr()
 
 const std::string& GetUserAgentStr()
 {
-  static const std::string user_agent_str = EMULATOR_NAME "/" SCM_DESC_STR;
+  static const std::string user_agent_str = GetEmulatorName() + "/" SCM_DESC_STR;
   return user_agent_str;
 }
 

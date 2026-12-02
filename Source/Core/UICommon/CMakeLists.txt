@@ -1,5 +1,5 @@
 add_library(uicommon
-  AutoUpdate.cpp
+  # The stock update engine is intentionally not linked into the fork.
   AutoUpdate.h
   BigPicture/Controller.cpp
   BigPicture/Controller.h
@@ -14,6 +14,10 @@ add_library(uicommon
   CommandLineParse.h
   DiscordPresence.cpp
   DiscordPresence.h
+  ForkRelease.cpp
+  ForkRelease.h
+  ForkProfile.cpp
+  ForkProfile.h
   GameFile.cpp
   GameFile.h
   GameListDiscGroups.h
@@ -33,7 +37,7 @@ add_library(uicommon
 
 # Parser exit statuses must unwind through the argument wrappers to the frontend.
 if(NOT MSVC)
-  set_source_files_properties(CommandLineParse.cpp PROPERTIES COMPILE_OPTIONS -fexceptions)
+  set_source_files_properties(CommandLineParse.cpp ForkProfile.cpp PROPERTIES COMPILE_OPTIONS -fexceptions)
 endif()
 
 target_link_libraries(uicommon
