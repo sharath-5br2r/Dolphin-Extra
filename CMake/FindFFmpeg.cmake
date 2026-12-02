@@ -47,6 +47,11 @@ set(_FFmpeg_DEPS_swresample avutil)
 set(_FFmpeg_DEPS_swscale avutil)
 
 function(find_ffmpeg LIBNAME)
+  if(FFmpeg_USE_STATIC_LIBS)
+    set(_FFmpeg_ORIGINAL_LIBRARY_SUFFIXES ${CMAKE_FIND_LIBRARY_SUFFIXES})
+    set(CMAKE_FIND_LIBRARY_SUFFIXES .a)
+  endif()
+
   if(DEFINED ENV{FFMPEG_DIR})
     set(FFMPEG_DIR $ENV{FFMPEG_DIR})
   endif()
@@ -106,6 +111,10 @@ function(find_ffmpeg LIBNAME)
     )
   endif()
 
+  if(FFmpeg_USE_STATIC_LIBS)
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ${_FFmpeg_ORIGINAL_LIBRARY_SUFFIXES})
+  endif()
+
   if(FFmpeg_INCLUDE_${LIBNAME} AND FFmpeg_LIBRARY_${LIBNAME})
     set(FFmpeg_INCLUDE_${LIBNAME} "${FFmpeg_INCLUDE_${LIBNAME}}" PARENT_SCOPE)
     set(FFmpeg_LIBRARY_${LIBNAME} "${FFmpeg_LIBRARY_${LIBNAME}}" PARENT_SCOPE)
@@ -157,6 +166,21 @@ find_package_handle_standard_args(FFmpeg
   REQUIRED_VARS ${_FFmpeg_REQUIRED_VARS}
   HANDLE_COMPONENTS
 )
+
+if(FFmpeg_FOUND AND FFmpeg_USE_STATIC_LIBS)
+  find_package(PkgConfig REQUIRED)
+  set(_FFmpeg_ORIGINAL_PKG_CONFIG_ARGN ${PKG_CONFIG_ARGN})
+  set(PKG_CONFIG_ARGN --static)
+  pkg_check_modules(FFmpeg_STATIC REQUIRED libavcodec libavformat libavutil libswresample libswscale)
+  set(PKG_CONFIG_ARGN ${_FFmpeg_ORIGINAL_PKG_CONFIG_ARGN})
+
+  # The imported FFmpeg targets already link the FFmpeg archives to each other.
+  # Add the extra libraries required by those static archives after them.
+  set(FFmpeg_STATIC_EXTRA_LIBRARIES ${FFmpeg_STATIC_STATIC_LIBRARIES})
+  list(REMOVE_ITEM FFmpeg_STATIC_EXTRA_LIBRARIES avcodec avformat avutil swresample swscale)
+  set(FFmpeg_STATIC_EXTRA_LIBRARY_DIRS ${FFmpeg_STATIC_STATIC_LIBRARY_DIRS})
+  set(FFmpeg_STATIC_EXTRA_LINK_OPTIONS ${FFmpeg_STATIC_STATIC_LDFLAGS_OTHER})
+endif()
 
 foreach(c ${_FFmpeg_ALL_COMPONENTS})
   unset(_FFmpeg_DEPS_${c})

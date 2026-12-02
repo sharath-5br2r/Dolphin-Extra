@@ -354,6 +354,11 @@ if(FFmpeg_FOUND)
     FFmpeg::swresample
     FFmpeg::swscale
   )
+  if(FFmpeg_USE_STATIC_LIBS)
+    target_link_directories(videocommon PUBLIC ${FFmpeg_STATIC_EXTRA_LIBRARY_DIRS})
+    target_link_libraries(videocommon PUBLIC ${FFmpeg_STATIC_EXTRA_LIBRARIES})
+    target_link_options(videocommon PUBLIC ${FFmpeg_STATIC_EXTRA_LINK_OPTIONS})
+  endif()
   if(APPLE)
     target_link_libraries(videocommon PRIVATE
       ${COREMEDIA_LIBRARY}
