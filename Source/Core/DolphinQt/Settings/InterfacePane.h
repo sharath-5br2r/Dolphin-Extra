@@ -34,6 +34,7 @@ private:
   void LoadUserStyle();
   void OnUserStyleChanged();
   void OnLanguageChanged();
+  void UpdateShowDebuggingCheckbox();
 
   void OnEmulationStateChanged(Core::State state);
   std::unique_ptr<Ui::InterfacePane> m_ui;

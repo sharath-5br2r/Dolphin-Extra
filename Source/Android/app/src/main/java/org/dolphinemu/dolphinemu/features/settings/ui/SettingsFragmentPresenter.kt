@@ -29,8 +29,6 @@ import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.UserDataActivity
 import org.dolphinemu.dolphinemu.features.input.model.ControlGroupEnabledSetting
-import org.dolphinemu.dolphinemu.features.memcardsync.MemcardSync
-import org.dolphinemu.dolphinemu.features.memcardsync.MemcardSyncSettings
 import org.dolphinemu.dolphinemu.features.update.AppUpdateManager
 import org.dolphinemu.dolphinemu.features.update.CheckResult
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting

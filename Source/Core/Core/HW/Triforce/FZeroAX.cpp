@@ -200,7 +200,8 @@ void FZeroAXSteeringWheel::Update()
 
     // The first byte is XOR'd with 0x80.
     // The last byte is an XOR of the previous bytes.
-    if (std::accumulate(request.begin(), request.end(), u8{0x80}, std::bit_xor{}) != 0)
+    if (std::accumulate(request.begin(), request.end(), u8{0x80},
+                        [](u8 lhs, u8 rhs) { return static_cast<u8>(lhs ^ rhs); }) != 0)
     {
       WARN_LOG_FMT(SERIALINTERFACE_AMBB, "SteeringWheel: Bad checksum!");
       ++rx_position;

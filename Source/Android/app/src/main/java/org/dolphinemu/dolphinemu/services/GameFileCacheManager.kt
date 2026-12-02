@@ -19,8 +19,6 @@ import org.dolphinemu.dolphinemu.model.GameFile
 import org.dolphinemu.dolphinemu.model.GameFileCache
 import org.dolphinemu.dolphinemu.model.TitleDatabase
 import org.dolphinemu.dolphinemu.model.GameListDiscGroups
-import org.dolphinemu.dolphinemu.model.GameListDiscGroups
-import org.dolphinemu.dolphinemu.model.TitleDatabase
 import org.dolphinemu.dolphinemu.ui.platform.Platform
 import org.dolphinemu.dolphinemu.ui.platform.PlatformTab
 import org.dolphinemu.dolphinemu.utils.AfterDirectoryInitializationRunner
@@ -39,7 +37,6 @@ object GameFileCacheManager {
         emptyList(), GameFile::getPath, GameFile::getDiscNumber
     )
     private var collapseMultiDiscGames = false
-    private var titleDatabase = AtomicReference<TitleDatabase>(null)
     private var firstLoadDone = false
     private var recursiveScanEnabled = false
 
