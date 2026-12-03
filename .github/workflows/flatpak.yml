@@ -29,10 +29,6 @@ jobs:
             build_arch: x86_64
             runner: ubuntu-24.04
             march_flag: "-march=znver2"
-          - arch: x86_64-zen4
-            build_arch: x86_64
-            runner: ubuntu-24.04
-            march_flag: "-march=znver4"
           - arch: x86_64-arrowlake
             build_arch: x86_64
             runner: ubuntu-24.04

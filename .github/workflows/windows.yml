@@ -41,14 +41,6 @@ jobs:
             vcvars_arch: x64
             qt_arch: win64_msvc2022_64
             vc_redist_arch: x64
-          - arch: x86_64-zen4
-            runner: windows-2025-vs2026
-            preset: x64
-            march_flag: "-clang:-march=znver4"
-            bin_dir: x64
-            vcvars_arch: x64
-            qt_arch: win64_msvc2022_64
-            vc_redist_arch: x64
           - arch: x86_64-arrowlake
             runner: windows-2025-vs2026
             preset: x64

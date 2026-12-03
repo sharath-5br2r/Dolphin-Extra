@@ -4,10 +4,10 @@
 
 | Build | Platform | CPU variants | Notes |
 | --- | --- | --- | --- |
-| Windows archive | Windows 10 or newer | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Extract the archive and run `dolphin-emu.exe`. |
-| Linux archive (`.tar.gz`) | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Portable archive; FFmpeg is statically linked. |
-| AppImage | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Portable desktop app; includes its runtime dependencies. |
-| Flatpak bundle | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Install with Flatpak. CPU-tuned x86-64 bundles require a compatible processor. |
+| Windows archive | Windows 10 or newer | x86-64 baseline, x86-64-v3, AMD Zen 2, Intel Arrow Lake, ARM64 | Extract the archive and run `dolphin-emu.exe`. |
+| Linux archive (`.tar.gz`) | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, Intel Arrow Lake, ARM64 | Portable archive; FFmpeg is statically linked. |
+| AppImage | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, Intel Arrow Lake, ARM64 | Portable desktop app; includes its runtime dependencies. |
+| Flatpak bundle | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, Intel Arrow Lake, ARM64 | Install with Flatpak. CPU-tuned x86-64 bundles require a compatible processor. |
 | macOS package | macOS | Universal build | Runs on supported Intel and Apple Silicon Macs. |
 | Android package (`.apk`) | Android | ARM64, ARMv7, x86-64 | Choose the package matching your device. |
 

@@ -67,7 +67,6 @@ jobs:
           }
           variants = (
               ("x86_64-arrowlake", "Intel Arrow Lake"),
-              ("x86_64-zen4", "AMD Zen 4"),
               ("x86_64-zen2", "AMD Zen 2"),
               ("x86_64-v3", "x86-64-v3"),
               ("x86_64", "x86-64 baseline"),

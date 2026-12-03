@@ -29,10 +29,6 @@ jobs:
             runner: ubuntu-24.04
             patchelf_arch: x86_64
             extra_cflags: "-march=znver2"
-          - arch: x86_64-zen4
-            runner: ubuntu-24.04
-            patchelf_arch: x86_64
-            extra_cflags: "-march=znver4"
           - arch: x86_64-arrowlake
             runner: ubuntu-24.04
             patchelf_arch: x86_64
@@ -73,7 +69,7 @@ jobs:
           libfmt-dev libwayland-dev libxrandr-dev libglu1-mesa-dev libcurl4-openssl-dev x11-utils zenity wget curl git gettext ccache make cmake ninja-build \
           libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-icccm4 libxcb-image0-dev libxcb-cursor-dev libspng-dev \
           qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-tools-dev-tools libqt6svg6-dev qt6-l10n-tools
-          sudo apt-get install -y libavutil-dev libswresample-dev libswscale-dev libdvdnav-dev libdvdread-dev libgme-dev libopenmpt-dev libchromaprint-dev libbluray-dev librabbitmq-dev librist-dev libsrt-gnutls-dev libssh-dev libzmq3-dev libvpx-dev libwebp-dev libdav1d-dev librsvg2-dev libgdk-pixbuf-2.0-dev libcairo2-dev libzvbi-dev libsnappy-dev libaom-dev libcodec2-dev libgsm1-dev libjxl-dev libmp3lame-dev libopenjp2-7-dev libopus-dev librav1e-dev libshine-dev libsvtav1enc-dev libtheora-dev libogg-dev libtwolame-dev libvorbis-dev libx264-dev libx265-dev libxvidcore-dev libva-dev libsoxr-dev libvdpau-dev libdrm-dev ocl-icd-opencl-dev
+          sudo apt-get install -y libavutil-dev libswresample-dev libswscale-dev libdvdnav-dev libdvdread-dev libgme-dev libopenmpt-dev libchromaprint-dev libbluray-dev librabbitmq-dev librist-dev libsrt-gnutls-dev libgnutls28-dev libssh-dev libzmq3-dev libvpx-dev libwebp-dev libdav1d-dev librsvg2-dev libgdk-pixbuf-2.0-dev libcairo2-dev libzvbi-dev libsnappy-dev libaom-dev libcodec2-dev libgsm1-dev libjxl-dev libmp3lame-dev libopenjp2-7-dev libopus-dev librav1e-dev libshine-dev libsvtav1enc-dev libtheora-dev libogg-dev libtwolame-dev libvorbis-dev libx264-dev libx265-dev libxvidcore-dev libva-dev libsoxr-dev libvdpau-dev libdrm-dev ocl-icd-opencl-dev
           if [ "${{ matrix.arch }}" != "aarch64" ]; then
             sudo apt-get install -y libvpl-dev
           fi
