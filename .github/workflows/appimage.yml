@@ -25,14 +25,6 @@ jobs:
             runner: ubuntu-24.04
             patchelf_arch: x86_64
             extra_cflags: "-march=x86-64-v3"
-          - arch: x86_64-zen2
-            runner: ubuntu-24.04
-            patchelf_arch: x86_64
-            extra_cflags: "-march=znver2"
-          - arch: x86_64-arrowlake
-            runner: ubuntu-24.04
-            patchelf_arch: x86_64
-            extra_cflags: "-march=arrowlake"
           - arch: aarch64
             runner: ubuntu-24.04-arm
             patchelf_arch: aarch64

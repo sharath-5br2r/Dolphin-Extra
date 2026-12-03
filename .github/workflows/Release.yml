@@ -66,8 +66,6 @@ jobs:
               ".apk": ("Android package (.apk)", "Android", "Choose the package matching your device."),
           }
           variants = (
-              ("x86_64-arrowlake", "Intel Arrow Lake"),
-              ("x86_64-zen2", "AMD Zen 2"),
               ("x86_64-v3", "x86-64-v3"),
               ("x86_64", "x86-64 baseline"),
               ("aarch64", "ARM64"),

@@ -27,16 +27,6 @@ jobs:
             target_triple: ""
             cmake_flags: ""
             march_flag: "-march=x86-64-v3"
-          - arch: x86_64-zen2
-            runner: ubuntu-latest
-            target_triple: ""
-            cmake_flags: ""
-            march_flag: "-march=znver2"
-          - arch: x86_64-arrowlake
-            runner: ubuntu-latest
-            target_triple: ""
-            cmake_flags: ""
-            march_flag: "-march=arrowlake"
           - arch: arm64-v8a
             runner: ubuntu-24.04-arm
             target_triple: ""
