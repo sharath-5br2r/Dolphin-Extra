@@ -178,6 +178,14 @@ if(FFmpeg_FOUND AND FFmpeg_USE_STATIC_LIBS)
   # Add the extra libraries required by those static archives after them.
   set(FFmpeg_STATIC_EXTRA_LIBRARIES ${FFmpeg_STATIC_STATIC_LIBRARIES})
   list(REMOVE_ITEM FFmpeg_STATIC_EXTRA_LIBRARIES avcodec avformat avutil swresample swscale)
+  # Some distro FFmpeg static pkg-config files omit libspeex even though
+  # libavcodec.a contains Speex codecs that reference it.
+  if(UNIX AND NOT APPLE)
+    find_library(FFmpeg_SPEEX_LIBRARY NAMES speex)
+    if(FFmpeg_SPEEX_LIBRARY)
+      list(APPEND FFmpeg_STATIC_EXTRA_LIBRARIES "${FFmpeg_SPEEX_LIBRARY}")
+    endif()
+  endif()
   set(FFmpeg_STATIC_EXTRA_LIBRARY_DIRS ${FFmpeg_STATIC_STATIC_LIBRARY_DIRS})
   set(FFmpeg_STATIC_EXTRA_LINK_OPTIONS ${FFmpeg_STATIC_STATIC_LDFLAGS_OTHER})
 endif()
