@@ -1,5 +1,18 @@
 # Release Notes — Next Fork Release
 
+## Build downloads
+
+| Build | Platform | CPU variants | Notes |
+| --- | --- | --- | --- |
+| Windows archive | Windows 10 or newer | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Extract the archive and run `dolphin-emu.exe`. |
+| Linux archive (`.tar.gz`) | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Portable archive; FFmpeg is statically linked. |
+| AppImage | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Portable desktop app; includes its runtime dependencies. |
+| Flatpak bundle | Linux | x86-64 baseline, x86-64-v3, AMD Zen 2, AMD Zen 4, Intel Arrow Lake, ARM64 | Install with Flatpak. CPU-tuned x86-64 bundles require a compatible processor. |
+| macOS package | macOS | Universal build | Runs on supported Intel and Apple Silicon Macs. |
+| Android package (`.apk`) | Android | ARM64, ARMv7, x86-64 | Choose the package matching your device. |
+
+The baseline x86-64 build is the broadest-compatible option. CPU-tuned variants can improve performance on supported processors and may not run on older CPUs. Availability varies by release; use the artifact filename to identify the architecture and variant.
+
 Changes since [`2606-fork-11`](https://github.com/ilyalissoboi/dolphin/releases/tag/2606-fork-11)
 (`9f91e052fb`): Big Picture performance work
 ([#34](https://github.com/ilyalissoboi/dolphin/pull/34),

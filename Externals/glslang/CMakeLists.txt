@@ -9,7 +9,8 @@ set(ENABLE_EXCEPTIONS OFF)
 add_subdirectory(glslang)
 
 if(TARGET glslang)
-  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND
+     NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     # Silence warnings on glslang by flagging it as a system include,
     # *without* changing the include order to not conflict with system libraries,
     # which seems to only happen on clang.

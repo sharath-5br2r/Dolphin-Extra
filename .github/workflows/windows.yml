@@ -132,7 +132,7 @@ jobs:
         run: |
           for /f "usebackq delims=" %%i in (`vswhere -latest -property installationPath`) do set VS_PATH=%%i
           call "%VS_PATH%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.vcvars_arch }}
-          cmake --preset ninja-release-${{ matrix.preset }} -DENABLE_AUTOUPDATE=ON -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"
+          cmake --preset ninja-release-${{ matrix.preset }} -DENABLE_AUTOUPDATE=ON -DENABLE_LLVM=OFF -DDOLPHIN_RELEASE_BUILD=ON -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_LINKER=lld-link -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON -DCMAKE_C_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Z7 -clang:-flto=thin -DNDEBUG -Wno-unused-command-line-argument -Wno-microsoft-include -Wno-error ${{ matrix.march_flag }}" -DCMAKE_PREFIX_PATH="%QT_ROOT_DIR%" -DQt6_DIR="%QT_ROOT_DIR%\lib\cmake\Qt6" -DQT_HOST_PATH="%QT_ROOT_DIR%"
           cmake --build --preset ninja-build-release-${{ matrix.preset }} --target dolphin-emu
 
       - name: "Prepare Windows Artifact Structure"

@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           UPSTREAM_SHA="${{ inputs.upstream_sha }}"
 
-          echo "Built from custom master branch, merged with the custom user data storage location feature (Scoped Storage / Internal Storage / SD Card) and Games on Wii Menu Patch." > release_notes.md
+          echo "Dolphin Extra is an unofficial community-maintained Dolphin build. It includes downstream fork features and project-specific changes." > release_notes.md
           echo "" >> release_notes.md
 
           if [ -n "$UPSTREAM_SHA" ] && [ "$UPSTREAM_SHA" != "null" ]; then
@@ -51,6 +51,55 @@ jobs:
           fi
 
           echo "This is an unofficial community build, not affiliated with the Dolphin team." >> release_notes.md
+          echo "" >> release_notes.md
+          python3 - <<'PY'
+          from pathlib import Path
+
+          files = sorted(path for path in Path("release-files").iterdir() if path.is_file())
+          build_types = {
+              ".appimage": ("AppImage", "Linux", "Portable desktop app; includes its runtime dependencies."),
+              ".flatpak": ("Flatpak bundle", "Linux", "Install with Flatpak."),
+              ".tar.gz": ("Linux archive (.tar.gz)", "Linux", "Portable archive; FFmpeg is statically linked."),
+              ".zip": ("Windows archive", "Windows", "Extract the archive and run `dolphin-emu.exe`."),
+              ".dmg": ("macOS package", "macOS", "Disk image for macOS."),
+              ".pkg": ("macOS package", "macOS", "Installer package for macOS."),
+              ".apk": ("Android package (.apk)", "Android", "Choose the package matching your device."),
+          }
+          variants = (
+              ("x86_64-arrowlake", "Intel Arrow Lake"),
+              ("x86_64-zen4", "AMD Zen 4"),
+              ("x86_64-zen2", "AMD Zen 2"),
+              ("x86_64-v3", "x86-64-v3"),
+              ("x86_64", "x86-64 baseline"),
+              ("aarch64", "ARM64"),
+              ("arm64-v8a", "ARM64"),
+              ("armeabi-v7a", "ARMv7"),
+          )
+
+          rows = {}
+          for path in files:
+              name = path.name.lower()
+              kind = next((spec for suffix, spec in build_types.items() if name.endswith(suffix)), None)
+              if kind is None:
+                  continue
+              label, platform, notes = kind
+              key = (label, platform, notes)
+              found = [display for token, display in variants if token in name]
+              if not found and label == "macOS package":
+                  found = ["Universal" if "universal" in name else "macOS"]
+              rows.setdefault(key, set()).update(found)
+
+          with open("release_notes.md", "a") as notes:
+              notes.write("\n## Build downloads\n\n")
+              if rows:
+                  notes.write("| Build | Platform | CPU variants | Notes |\n| --- | --- | --- | --- |\n")
+                  for (label, platform, detail), cpus in sorted(rows.items()):
+                      cpu_text = ", ".join(sorted(cpus)) if cpus else "See artifact filename"
+                      notes.write(f"| {label} | {platform} | {cpu_text} | {detail} |\n")
+                  notes.write("\nCPU-tuned builds require a compatible processor; the baseline build has broader compatibility.\n")
+              else:
+                  notes.write("No build artifacts were successfully uploaded for this release.\n")
+          PY
 
       - name: Generate build.json
         env:
@@ -213,17 +262,6 @@ jobs:
           git push origin "sync/${{ inputs.upstream_sha }}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Trigger OBS build
-        env:
-          OBS_TOKEN: ${{ secrets.OBS_TOKEN }}
-        run: |
-          if [ -n "$OBS_TOKEN" ]; then
-            curl -sf -X POST \
-              -H "Authorization: Token ${OBS_TOKEN}" \
-              "https://api.opensuse.org/trigger/runservice?project=home:sharath-5br2r&package=Dolphin-Extra"
-          fi
-
 
   trigger_cleanup:
     needs: [release]

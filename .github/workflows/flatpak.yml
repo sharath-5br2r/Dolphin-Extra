@@ -18,9 +18,29 @@ jobs:
       matrix:
         include:
           - arch: x86_64
+            build_arch: x86_64
             runner: ubuntu-24.04
+            march_flag: ""
+          - arch: x86_64-v3
+            build_arch: x86_64
+            runner: ubuntu-24.04
+            march_flag: "-march=x86-64-v3"
+          - arch: x86_64-zen2
+            build_arch: x86_64
+            runner: ubuntu-24.04
+            march_flag: "-march=znver2"
+          - arch: x86_64-zen4
+            build_arch: x86_64
+            runner: ubuntu-24.04
+            march_flag: "-march=znver4"
+          - arch: x86_64-arrowlake
+            build_arch: x86_64
+            runner: ubuntu-24.04
+            march_flag: "-march=arrowlake"
           - arch: aarch64
+            build_arch: aarch64
             runner: ubuntu-24.04-arm
+            march_flag: ""
 
     steps:
       - name: Checkout repository
@@ -38,35 +58,63 @@ jobs:
       - name: Pin manifest to this commit
         env:
           SOURCE_COMMIT: ${{ github.sha }}
+          MARCH_FLAG: ${{ matrix.march_flag }}
         run: |
           python3 - <<'PY'
           import os
+          import re
           from pathlib import Path
 
           manifest = Path("Distribution/flatpak/flatpak.yml")
           text = manifest.read_text()
-          source = """        url: https://github.com/sharath-5br2r/Dolphin-Extra
-                branch: master
-                disable-submodules: false"""
-          pinned_source = f"""        url: https://github.com/sharath-5br2r/Dolphin-Extra
-                commit: {os.environ['SOURCE_COMMIT']}
-                disable-submodules: false"""
-          if text.count(source) != 1:
+          source_pattern = re.compile(
+              r"(?m)^(?P<indent>[ \t]*)url: https://github\.com/sharath-5br2r/Dolphin-Extra\n"
+              r"(?P=indent)branch: master\n"
+              r"(?P=indent)disable-submodules: false$"
+          )
+          pinned_source = (
+              "url: https://github.com/sharath-5br2r/Dolphin-Extra\n"
+              f"commit: {os.environ['SOURCE_COMMIT']}\n"
+              "disable-submodules: false"
+          )
+          if len(source_pattern.findall(text)) != 1:
               raise SystemExit("Expected exactly one Dolphin-Extra git source in Flatpak manifest")
-          manifest.write_text(text.replace(source, pinned_source))
+          text = source_pattern.sub(lambda match: "\n".join(
+              f"{match.group('indent')}{line}" for line in pinned_source.splitlines()
+          ), text)
+
+          module_pattern = re.compile(
+              r"(?m)^(?P<indent>  )- name: dolphin-emu\n"
+              r"(?P=indent)  buildsystem: cmake-ninja$"
+          )
+          if len(module_pattern.findall(text)) != 1:
+              raise SystemExit("Expected exactly one Dolphin-Extra Flatpak module")
+          march_flag = os.environ["MARCH_FLAG"]
+          module_options = (
+              "- name: dolphin-emu\n"
+              "  buildsystem: cmake-ninja\n"
+              "  build-options:\n"
+              f'    cflags: "-O3 -DNDEBUG {march_flag}"\n'
+              f'    cxxflags: "-O3 -DNDEBUG {march_flag}"'
+          )
+          text = module_pattern.sub(lambda match: "\n".join(
+              f"{match.group('indent')}{line}" for line in module_options.splitlines()
+          ), text)
+          manifest.write_text(text)
           PY
 
       - name: Build Flatpak bundle
         env:
           VERSION: ${{ inputs.version }}
           ARCH: ${{ matrix.arch }}
+          BUILD_ARCH: ${{ matrix.build_arch }}
         run: |
           set -euxo pipefail
           VERSION="${VERSION:-${GITHUB_SHA::10}}"
           BUNDLE="dolphin-extra-${VERSION}-${ARCH}.flatpak"
           flatpak-builder --user --install-deps-from=flathub --force-clean \
             --repo=flatpak-repo build-flatpak Distribution/flatpak/flatpak.yml
-          flatpak build-bundle --arch="$ARCH" flatpak-repo "$BUNDLE" org.DolphinEmu.dolphin-emu
+          flatpak build-bundle --arch="$BUILD_ARCH" flatpak-repo "$BUNDLE" org.DolphinEmu.dolphin-emu
 
       - name: Upload Flatpak bundle
         uses: actions/upload-artifact@v4
