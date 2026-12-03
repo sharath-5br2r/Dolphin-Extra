@@ -102,6 +102,7 @@ modules:
     subdir: Kvantum
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/app
       - -DENABLE_QT5=OFF
       - -DWITHOUT_KF=ON
       - -DWITHOUT_X11=ON

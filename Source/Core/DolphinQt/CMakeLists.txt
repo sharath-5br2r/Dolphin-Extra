@@ -766,6 +766,8 @@ if (WIN32)
     DEBUG_POSTFIX    D
     OUTPUT_NAME      Dolphin
     WIN32_EXECUTABLE TRUE
+    # Dolphin defines wWinMain itself; don't link Qt's main()-based entry point.
+    qt_no_entrypoint  TRUE
   )
   # Delegate to Qt's official deployment binary on Windows to copy over the necessary Qt-specific libraries, etc.
   get_target_property(MOC_EXECUTABLE_LOCATION Qt6::moc IMPORTED_LOCATION)

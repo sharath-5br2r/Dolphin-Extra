@@ -830,6 +830,8 @@ if(USE_RCLONE)
       # The CI workflow adds the clang directory to PATH, so just use CC=clang.exe by name.
       # Avoid PATH manipulation here: semicolons in $ENV{PATH} break CMake list parsing.
       set(RCLONE_ENV_VARS ${CMAKE_COMMAND} -E env CGO_ENABLED=1 CC=clang.exe)
+      string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" RCLONE_SYSTEM_PROCESSOR)
+      string(TOLOWER "${CMAKE_GENERATOR_PLATFORM}" RCLONE_GENERATOR_PLATFORM)
     else()
       find_program(RCLONE_CLANG_COMPILER NAMES clang clang.exe HINTS
         "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin"
@@ -856,7 +858,9 @@ if(USE_RCLONE)
       endif()
     elseif(WIN32)
       list(APPEND RCLONE_ENV_VARS GOOS=windows)
-      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+      if(DOLPHIN_TARGET_ARCH MATCHES "^(ARM64|arm64|aarch64)$" OR
+         RCLONE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$" OR
+         RCLONE_GENERATOR_PLATFORM MATCHES "^(arm64|aarch64)$")
         list(APPEND RCLONE_ENV_VARS GOARCH=arm64)
       else()
         list(APPEND RCLONE_ENV_VARS GOARCH=amd64)
