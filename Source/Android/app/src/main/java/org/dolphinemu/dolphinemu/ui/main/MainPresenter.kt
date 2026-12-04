@@ -194,6 +194,22 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
             true
         }
 
+        R.id.menu_repair_wii_channels -> {
+            AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
+                ThreadUtil.runOnThreadAndShowResult(
+                    activity,
+                    R.string.wii_repair_channels_running,
+                    0
+                ) {
+                    activity.getString(
+                        if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                        else R.string.wii_repair_channels_failure
+                    )
+                }
+            }
+            true
+        }
+
         R.id.menu_import_wii_save -> {
             AfterDirectoryInitializationRunner().runWithLifecycle(
                 activity

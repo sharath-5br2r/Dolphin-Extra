@@ -271,6 +271,13 @@ class TvMainActivity : FragmentActivity(), MainView, OnRefreshListener {
             )
             add(
                 TvSettingsItem(
+                    R.id.menu_repair_wii_channels,
+                    R.drawable.ic_folder_tv,
+                    R.string.wii_repair_channels
+                )
+            )
+            add(
+                TvSettingsItem(
                     R.id.menu_import_wii_save,
                     R.drawable.ic_folder_tv,
                     R.string.grid_menu_import_wii_save
