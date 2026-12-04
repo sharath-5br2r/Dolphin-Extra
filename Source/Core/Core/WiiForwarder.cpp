@@ -451,7 +451,15 @@ static bool RepairChannelIcons(Common::IniFile& ini)
                            std::span<const u8>(original);
     const auto prepared = PrepareChannelBanner("", input, heap_size);
     if (!prepared)
+    {
+      WARN_LOG_FMT(CORE,
+                   "WiiForwarder: banner for {:016x} ({}) did not pass PrepareChannelBanner "
+                   "(heap_size={:#x})",
+                   id, path, heap_size);
+      if (source == active)
+        continue;
       return false;
+    }
     const IOS::ES::TMDReader old_tmd(std::vector<u8>(metadata.begin(), metadata.end()));
     if (!old_tmd.IsValid() || old_tmd.GetTitleId() != id)
       return false;
