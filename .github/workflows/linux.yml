@@ -20,14 +20,17 @@ jobs:
           - arch: x86_64
             runner: ubuntu-24.04
             patchelf_arch: x86_64
+            qt_arch: linux_gcc_64
             extra_cflags: ""
           - arch: x86_64-v3
             runner: ubuntu-24.04
             patchelf_arch: x86_64
+            qt_arch: linux_gcc_64
             extra_cflags: "-march=x86-64-v3"
           - arch: aarch64
             runner: ubuntu-24.04-arm
             patchelf_arch: aarch64
+            qt_arch: linux_gcc_arm64
             extra_cflags: ""
     steps:
       - name: Checkout master branch
@@ -85,6 +88,16 @@ jobs:
           go-version: '>=1.24'
           check-latest: true
 
+      - name: Install Qt 6.9
+        uses: jurplel/install-qt-action@v4.5.0
+        with:
+          version: '6.9.*'
+          host: 'linux'
+          target: 'desktop'
+          arch: ${{ matrix.qt_arch }}
+          modules: 'qtsvg'
+          set-env: true
+
       - name: Install latest Clang
         run: |
           wget -q https://apt.llvm.org/llvm.sh
@@ -101,6 +114,8 @@ jobs:
             -DCMAKE_C_COMPILER=clang-23 \
             -DCMAKE_CXX_COMPILER=clang++-23 \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
             -DENABLE_AUTOUPDATE=ON \
             -DDOLPHIN_RELEASE_BUILD=ON \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
@@ -130,6 +145,7 @@ jobs:
           sed -i 's|set(KVANTUM_STYLE_DIR "${_Qt6_PLUGIN_INSTALL_DIR}/styles/")|set(KVANTUM_STYLE_DIR "${CMAKE_INSTALL_PREFIX}/plugins/styles/")|' /tmp/Kvantum/Kvantum/style/CMakeLists.txt
           cmake -S /tmp/Kvantum/Kvantum -B /tmp/Kvantum/build -GNinja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
             -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
           cmake --build /tmp/Kvantum/build --parallel 2
           cmake --install /tmp/Kvantum/build
@@ -166,6 +182,8 @@ jobs:
           chmod a+x ./squashfs-root/runtime
 
           mkdir -p artifact
+          export PATH="$QT_ROOT_DIR/bin:$PATH"
+          export QMAKE="$QT_ROOT_DIR/bin/qmake6"
           ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun --appdir="$GITHUB_WORKSPACE"/squashfs-root/ --plugin qt --output appimage || true
 
           BUILT_APPIMAGE=$(ls *.AppImage 2>/dev/null | head -n 1)
