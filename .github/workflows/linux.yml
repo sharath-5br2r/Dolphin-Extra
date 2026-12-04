@@ -18,52 +18,66 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-latest
-            target_triple: ""
-            cmake_flags: ""
-            march_flag: ""
+            runner: ubuntu-24.04
+            patchelf_arch: x86_64
+            extra_cflags: ""
           - arch: x86_64-v3
-            runner: ubuntu-latest
-            target_triple: ""
-            cmake_flags: ""
-            march_flag: "-march=x86-64-v3"
-          - arch: arm64-v8a
+            runner: ubuntu-24.04
+            patchelf_arch: x86_64
+            extra_cflags: "-march=x86-64-v3"
+          - arch: aarch64
             runner: ubuntu-24.04-arm
-            target_triple: ""
-            cmake_flags: ""
-            march_flag: ""
-    env:
-      CMAKE_C_COMPILER_LAUNCHER: "ccache"
-      CMAKE_CXX_COMPILER_LAUNCHER: "ccache"
+            patchelf_arch: aarch64
+            extra_cflags: ""
     steps:
       - name: Checkout master branch
         uses: actions/checkout@v4
         with:
           ref: master
-          fetch-depth: 0
           submodules: recursive
+          fetch-depth: 0
 
-      - name: Install Dependencies
+      - name: Get Date
+        id: get-date
+        run: echo "date=$(/bin/date -u "+%Y%m%d")" >> $GITHUB_OUTPUT
+        shell: bash
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: build-ccache-appimage-${{ matrix.arch }}-${{ steps.get-date.outputs.date }}
+          restore-keys: build-ccache-appimage-${{ matrix.arch }}-
+        env:
+          CCACHE_MAXSIZE: 200M
+
+
+      - name: Install Packages
         run: |
           sudo apt-get update
-          sudo apt install libcurl4-openssl-dev build-essential git cmake gettext libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libswscale-dev libdvdnav-dev libdvdread-dev libspeex-dev libgme-dev libopenmpt-dev libchromaprint-dev libbluray-dev librabbitmq-dev librist-dev libsrt-gnutls-dev libgnutls28-dev libssh-dev libzmq3-dev libvpx-dev libwebp-dev libdav1d-dev librsvg2-dev libgdk-pixbuf-2.0-dev libcairo2-dev libzvbi-dev libsnappy-dev libaom-dev libcodec2-dev libgsm1-dev libjxl-dev libmp3lame-dev libopenjp2-7-dev libopus-dev librav1e-dev libshine-dev libsvtav1enc-dev libtheora-dev libogg-dev libtwolame-dev libvorbis-dev libx264-dev libx265-dev libxvidcore-dev libva-dev libsoxr-dev libvdpau-dev libdrm-dev ocl-icd-opencl-dev libevdev-dev libudev-dev libxrandr-dev libxi-dev libpulse-dev libqt6svg6-dev libasound2-dev libgudev-1.0-dev liblzma-dev libxi-dev libxrandr-dev libxinerama-dev libxcursor-dev libsoundtouch-dev libminiupnpc-dev libmbedtls-dev libao-dev libbluetooth-dev libreadline-dev libusb-1.0-0-dev qt6-base-dev qt6-base-private-dev qt6-tools-dev-tools libzstd-dev libzstd1 ninja-build ccache p7zip-full libarchive-dev -y
+          sudo apt-get install -y build-essential dialog dpkg libbluetooth-dev liblz4-dev liblzma-dev libssl-dev libopus-dev libpng-dev libsystemd-dev \
+          libzip-dev libzstd-dev zlib1g-dev libasound2-dev libpulse-dev pulseaudio p7zip p7zip-full libsfml-dev libminiupnpc-dev libmbedtls-dev libpugixml-dev \
+          libbz2-dev liblzo2-dev libxi-dev libavcodec-dev libudev-dev libusb-1.0-0-dev libevdev-dev libc6-dev libhidapi-dev libavformat-dev libavdevice-dev \
+          libfmt-dev libwayland-dev libxrandr-dev libglu1-mesa-dev libcurl4-openssl-dev x11-utils zenity wget curl git gettext ccache make cmake ninja-build \
+          libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-icccm4 libxcb-image0-dev libxcb-cursor-dev libspng-dev \
+          qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-tools-dev-tools libqt6svg6-dev qt6-l10n-tools
+          sudo apt-get install -y libavutil-dev libswresample-dev libswscale-dev libdvdnav-dev libdvdread-dev libspeex-dev libgme-dev libopenmpt-dev libchromaprint-dev libbluray-dev librabbitmq-dev librist-dev libsrt-gnutls-dev libgnutls28-dev libssh-dev libzmq3-dev libvpx-dev libwebp-dev libdav1d-dev librsvg2-dev libgdk-pixbuf-2.0-dev libcairo2-dev libzvbi-dev libsnappy-dev libaom-dev libcodec2-dev libgsm1-dev libjxl-dev libmp3lame-dev libopenjp2-7-dev libopus-dev librav1e-dev libshine-dev libsvtav1enc-dev libtheora-dev libogg-dev libtwolame-dev libvorbis-dev libx264-dev libx265-dev libxvidcore-dev libva-dev libsoxr-dev libvdpau-dev libdrm-dev ocl-icd-opencl-dev
           if apt-cache show spirv-tools-dev >/dev/null 2>&1; then
-            sudo apt install spirv-tools-dev -y
+            sudo apt-get install -y spirv-tools-dev
           else
-            sudo apt install spirv-tools -y
+            sudo apt-get install -y spirv-tools
           fi
-          if [ "${{ matrix.arch }}" != "arm64-v8a" ]; then
-            sudo apt install libvpl-dev -y
+          if [ "${{ matrix.arch }}" != "aarch64" ]; then
+            sudo apt-get install -y libvpl-dev
           fi
-          if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            sudo apt install libc6-i386 gcc-multilib g++-multilib -y || true
-          fi
-          sudo apt install libudev-dev libsystemd-dev -y || sudo apt install libeudev-dev -y
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1
-        with:
-          key: ccache-linux-${{ matrix.arch }}-${{ runner.os }}
+      - name: Update Patchelf
+        run: |
+          PATCHELFVER=0.14.5
+          curl -sL https://github.com/NixOS/patchelf/releases/download/${PATCHELFVER}/patchelf-${PATCHELFVER}-${{ matrix.patchelf_arch }}.tar.gz -o /tmp/patchelf.tar.gz
+          tar -xvf /tmp/patchelf.tar.gz --directory /tmp/ ./bin/patchelf --strip-components=2
+          sudo mv /tmp/patchelf /usr/bin
+          patchelf --version
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -78,36 +92,111 @@ jobs:
           sudo ./llvm.sh 23
           sudo ln -sf /usr/bin/ld.lld-23 /usr/bin/ld.lld
 
-      - name: Configure CMake (${{ matrix.arch }})
+      - name: Build Dolphin
         run: |
+          mkdir -p "$HOME/.ccache"
           mkdir build
           cd build
-          cmake -G "Ninja" -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.march_flag }}" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.march_flag }}" -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" -DLINUX_LOCAL_DEV=true -DUSE_SYSTEM_LIBS=OFF -DFFmpeg_USE_STATIC_LIBS=ON ..
+          cmake .. -GNinja \
+            -DCMAKE_C_COMPILER=clang-23 \
+            -DCMAKE_CXX_COMPILER=clang++-23 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
+            -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" \
+            -DFFmpeg_USE_STATIC_LIBS=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DBIN_INSTALL_DIR="install/usr/bin" \
+            -DCMAKE_INSTALL_PREFIX="install/usr" \
+            -DINC_INSTALL_DIR="install/usr/include" \
+            -DLIB_INSTALL_DIR="install/usr/lib" \
+            -DPKGCONFIG_INSTALL_DIR="install/usr/lib/pkgconfig" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DENABLE_NOGUI=OFF
+          ninja
+          ninja install
 
-      - name: Build (${{ matrix.arch }})
+      - name: Build Kvantum and Breeze Qt 6 styles
         run: |
-          cd build
-          ninja dolphin-emu
-          touch Binaries/portable.txt
+          set -euxo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/style-prefix"
 
-      - name: "Package Linux Dolphin (${{ matrix.arch }})"
-        working-directory: ${{ github.workspace }}
+          git clone --depth 1 --branch V1.1.2 https://github.com/tsujan/Kvantum.git /tmp/Kvantum
+          sed -i 's|set(KVANTUM_STYLE_DIR "${_Qt6_PLUGIN_INSTALL_DIR}/styles/")|set(KVANTUM_STYLE_DIR "${CMAKE_INSTALL_PREFIX}/plugins/styles/")|' /tmp/Kvantum/Kvantum/style/CMakeLists.txt
+          cmake -S /tmp/Kvantum/Kvantum -B /tmp/Kvantum/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
+          cmake --build /tmp/Kvantum/build --parallel 2
+          cmake --install /tmp/Kvantum/build
+
+          git clone --depth 1 --branch master https://github.com/KDE/breeze.git /tmp/breeze
+          cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DBUILD_TESTING=OFF -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
+            -DWITH_QT5=OFF -DCMAKE_CXX_FLAGS=-Wno-error=shadow
+          cmake --build /tmp/breeze/build --parallel 2
+          cmake --install /tmp/breeze/build
+
+      - name: Package Linux Dolphin (AppImage + tar.gz)
         run: |
+          ARCH="${{ matrix.arch }}"
+          TOOL_ARCH="${{ matrix.patchelf_arch }}"
           VERSION="${{ inputs.version }}"
-          FILE_NAME="dolphin-extra-linux-${VERSION}-${{ matrix.arch }}.zip"
+          BASE_NAME="dolphin-extra-linux-${VERSION}-${ARCH}"
+          FILE_NAME="${BASE_NAME}.AppImage"
+          TAR_NAME="${BASE_NAME}.tar.gz"
+
+          cd /tmp
+          curl -sSfLO "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${TOOL_ARCH}.AppImage"
+          chmod a+x "linuxdeploy-${TOOL_ARCH}.AppImage"
+          "./linuxdeploy-${TOOL_ARCH}.AppImage" --appimage-extract
+          curl -sSfL "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${TOOL_ARCH}.AppImage" \
+            -o /tmp/squashfs-root/usr/bin/linuxdeploy-plugin-qt.AppImage
+          chmod a+x /tmp/squashfs-root/usr/bin/linuxdeploy-plugin-qt.AppImage
+
+          cd $GITHUB_WORKSPACE
+          mkdir -p squashfs-root
+          cp -a build/install/usr $GITHUB_WORKSPACE/squashfs-root/
+          cp -a style-prefix/. "$GITHUB_WORKSPACE/squashfs-root/usr/"
+          if [ -f Data/dolphin-emu.svg ]; then
+            cp Data/dolphin-emu.svg ./squashfs-root/dolphin-emu.svg
+          fi
+          if [ -f Data/dolphin-emu.desktop ]; then
+            cp Data/dolphin-emu.desktop ./squashfs-root/dolphin-emu.desktop
+          fi
+
+          curl -sSfL "https://github.com/AppImage/AppImageKit/releases/download/continuous/runtime-${TOOL_ARCH}" -o ./squashfs-root/runtime
+          chmod a+x ./squashfs-root/runtime
 
           mkdir -p artifact
-          cd build/Binaries
-          zip -r "../../artifact/${FILE_NAME}" ./*
+          ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun --appdir="$GITHUB_WORKSPACE"/squashfs-root/ --plugin qt --output appimage || true
 
-      - name: "Upload Artifact"
+          BUILT_APPIMAGE=$(ls *.AppImage 2>/dev/null | head -n 1)
+          if [ -n "$BUILT_APPIMAGE" ]; then
+            mv "$BUILT_APPIMAGE" "artifact/${FILE_NAME}"
+            chmod +x "artifact/${FILE_NAME}"
+            rm -rf /tmp/extract-appimage
+            mkdir -p /tmp/extract-appimage
+            (
+              cd /tmp/extract-appimage
+              "$GITHUB_WORKSPACE/artifact/${FILE_NAME}" --appimage-extract
+              mv squashfs-root "${BASE_NAME}"
+              tar -czf "$GITHUB_WORKSPACE/artifact/${TAR_NAME}" "${BASE_NAME}"
+            )
+          fi
+        continue-on-error: true
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}-build
-          path: "./artifact/*.zip"
+          path: |
+            ./artifact/*.AppImage
+            ./artifact/*.tar.gz
           retention-days: 1
 
 
   # ==========================================
-  # 3D. DOWNSTREAM BUILD JOB - MACOS
+  # 4. RELEASE JOB (Uses Upstream Tag & Title Naming)
   # ==========================================
