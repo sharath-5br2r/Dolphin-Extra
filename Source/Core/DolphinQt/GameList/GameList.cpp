@@ -401,6 +401,7 @@ void GameList::UpdateColumnVisibility()
   SetVisiblity(Column::Compression, Config::Get(Config::MAIN_GAMELIST_COLUMN_COMPRESSION));
   SetVisiblity(Column::TimePlayed, Config::Get(Config::MAIN_GAMELIST_COLUMN_TIME_PLAYED));
   SetVisiblity(Column::Tags, Config::Get(Config::MAIN_GAMELIST_COLUMN_TAGS));
+  SetVisiblity(Column::PrimeHackSupport, Config::Get(Config::MAIN_GAMELIST_COLUMN_PHSUPPORT));
 }
 
 void GameList::MakeEmptyView()
