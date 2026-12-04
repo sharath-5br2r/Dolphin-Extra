@@ -360,17 +360,6 @@ try
       }
 #endif
 
-#ifdef AUTOUPDATE
-      if (!Settings::Instance().IsBatchModeEnabled())
-      {
-        auto* updater = new Updater(&win, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
-                                    Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE),
-                                    Config::Get(Config::MAIN_AUTOUPDATE_SKIPPED_VERSION),
-                                    AutoUpdateChecker::CheckType::Automatic);
-        updater->start();
-      }
-#endif  // AUTOUPDATE
-
       retval = app.exec();
     }
   }

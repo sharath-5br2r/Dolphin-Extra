@@ -230,6 +230,16 @@ bool ParseGitHubReleaseJson(std::string_view json, std::string_view platform_suf
     return false;
   }
 
+  const std::string body = get_string("body");
+  if (platform_suffix.empty())
+  {
+    out->tag_name = tag_name;
+    out->published_at = get_string("published_at");
+    out->body_markdown = body;
+    out->html_url = get_string("html_url");
+    return true;
+  }
+
   const auto assets_it = obj.find("assets");
   if (assets_it == obj.end() || !assets_it->second.is<picojson::array>())
   {
@@ -238,7 +248,6 @@ bool ParseGitHubReleaseJson(std::string_view json, std::string_view platform_suf
   }
 
   const std::string expected_name = ExpectedReleaseAssetName(tag_name, platform_suffix);
-  const std::string body = get_string("body");
 
   for (const picojson::value& asset_val : assets_it->second.get<picojson::array>())
   {

@@ -9,11 +9,13 @@
 #include <utility>
 
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QMetaObject>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QUrl>
 
 #include "Common/HttpRequest.h"
 #include "Common/Version.h"
@@ -266,12 +268,29 @@ void Updater::OnUpdateAvailable(const NewVersionInformation& info)
     ui.changelogBrowser->setHtml(html);
 #endif
 
+    const bool can_self_update =
+        AutoUpdateChecker::SystemSupportsAutoUpdates() && !info.download_url.empty();
+
     connect(ui.updateLaterCheckBox, &QCheckBox::toggled, [&](bool checked) { later = checked; });
+    if (!can_self_update)
+      ui.updateLaterCheckBox->hide();
 
     auto* skip_btn =
         ui.buttonBox->addButton(tr("Skip This Update"), QDialogButtonBox::DestructiveRole);
     ui.buttonBox->addButton(tr("Remind Me Later"), QDialogButtonBox::RejectRole);
-    ui.buttonBox->addButton(tr("Download and Install…"), QDialogButtonBox::AcceptRole);
+    if (can_self_update)
+    {
+      ui.buttonBox->addButton(tr("Download and Install…"), QDialogButtonBox::AcceptRole);
+    }
+    else if (!info.release_url.empty())
+    {
+      auto* open_btn =
+          ui.buttonBox->addButton(tr("Open Release Page"), QDialogButtonBox::ActionRole);
+      connect(open_btn, &QPushButton::clicked, [dialog, url = info.release_url] {
+        QDesktopServices::openUrl(QUrl(QString::fromStdString(url)));
+        dialog->reject();
+      });
+    }
 
     connect(skip_btn, &QPushButton::clicked, [dialog, tag = info.tag_name] {
       Config::SetBase(Config::MAIN_AUTOUPDATE_SKIPPED_VERSION, tag);
@@ -284,8 +303,11 @@ void Updater::OnUpdateAvailable(const NewVersionInformation& info)
     return dialog->exec();
   });
 
-  if (!choice || *choice != QDialog::Accepted)
+  if (!choice || *choice != QDialog::Accepted ||
+      !AutoUpdateChecker::SystemSupportsAutoUpdates() || info.download_url.empty())
+  {
     return;
+  }
 
   const std::string zip_path = AutoUpdateChecker::GetDefaultUpdateZipPath();
   std::string download_error;

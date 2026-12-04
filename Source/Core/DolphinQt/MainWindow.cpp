@@ -2209,11 +2209,6 @@ void MainWindow::ConnectToolBar()
   connect(m_tool_bar, &ToolBar::GraphicsPressed, this, &MainWindow::ShowGraphicsWindow);
 #ifdef SHOW_UPDATER
   connect(m_tool_bar, &ToolBar::InstallUpdateManuallyPressed, this, &MainWindow::ShowUpdateDialog);
-#else
-  connect(m_tool_bar, &ToolBar::InstallUpdateManuallyPressed, this, [] {
-    QDesktopServices::openUrl(
-        QUrl(QStringLiteral("https://github.com/sharath-5br2r/Dolphin-Extra/releases")));
-  });
 #endif  // SHOW_UPDATER
   connect(m_tool_bar, &ToolBar::CloudSavesPressed, this, &MainWindow::ShowCloudSavesWindow);
 
