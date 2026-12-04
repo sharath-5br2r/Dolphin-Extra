@@ -25,7 +25,9 @@ extern char** environ;
 #include "Common/DynamicLibrary.h"
 #include <picojson.h>
 
+#include "Common/CommonPaths.h"
 #include "Common/FileUtil.h"
+#include "Common/IOFile.h"
 #include "Common/StringUtil.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
@@ -77,17 +79,59 @@ std::string GetRcloneConfigPath()
   return user_conf;
 }
 
+static std::string GetRcloneLogPath()
+{
+  return File::GetUserPath(D_LOGS_IDX) + "rclone.log";
+}
+
+static void AppendRcloneLog(std::string_view line)
+{
+  const std::string log_path = GetRcloneLogPath();
+  File::CreateFullPath(log_path);
+  File::IOFile f(log_path, "ab");
+  if (f)
+  {
+    f.WriteBytes(line.data(), line.size());
+    f.WriteBytes("\n", 1);
+  }
+}
+
 static bool EnsureLibrcloneLoaded()
 {
   if (s_librclone_initialized)
     return true;
 
 #ifdef HAVE_STATIC_RCLONE
+  const std::string log_path = GetRcloneLogPath();
+  File::CreateFullPath(log_path);
+#ifdef _WIN32
+  _putenv_s("RCLONE_LOG_FILE", log_path.c_str());
+#else
+  setenv("RCLONE_LOG_FILE", log_path.c_str(), 1);
+#endif
+
   s_rclone_init = &RcloneInitialize;
   s_rclone_finalize = &RcloneFinalize;
   s_rclone_rpc = &RcloneRPC;
   s_rclone_free = &RcloneFreeString;
   s_rclone_init();
+
+  // Also set log.File via options/set.
+  picojson::object log_opts;
+  log_opts["File"] = picojson::value(log_path);
+  picojson::object opts_in;
+  opts_in["log"] = picojson::value(log_opts);
+  std::string opts_method = "options/set";
+  std::string opts_json = picojson::value(opts_in).serialize();
+  RcloneRPCResult opt_res = s_rclone_rpc(opts_method.data(), opts_json.data());
+  if (opt_res.Output)
+  {
+    if (s_rclone_free)
+      s_rclone_free(opt_res.Output);
+    else
+      std::free(opt_res.Output);
+  }
+
   s_librclone_initialized = true;
   return true;
 #else
@@ -120,7 +164,12 @@ std::optional<std::string> RcloneRPCWithError(const std::string& method,
         std::free(res.Output);
 
       if (res.Status == 200 || res.Status == 0)
+      {
+        AppendRcloneLog(fmt::format("[OK] {} ({})", method, res.Status));
         return out;
+      }
+
+      AppendRcloneLog(fmt::format("[ERR] {} ({}): {}", method, res.Status, out));
 
       if (error_out)
       {
