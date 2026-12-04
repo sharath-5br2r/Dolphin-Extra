@@ -20,16 +20,19 @@ jobs:
           - arch: x86_64
             runner: ubuntu-24.04
             patchelf_arch: x86_64
+            qt_host: linux
             qt_arch: linux_gcc_64
             extra_cflags: ""
           - arch: x86_64-v3
             runner: ubuntu-24.04
             patchelf_arch: x86_64
+            qt_host: linux
             qt_arch: linux_gcc_64
             extra_cflags: "-march=x86-64-v3"
           - arch: aarch64
             runner: ubuntu-24.04-arm
             patchelf_arch: aarch64
+            qt_host: linux_arm64
             qt_arch: linux_gcc_arm64
             extra_cflags: ""
     steps:
@@ -92,10 +95,9 @@ jobs:
         uses: jurplel/install-qt-action@v4.5.0
         with:
           version: '6.9.*'
-          host: 'linux'
+          host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
-          modules: 'qtsvg'
           set-env: true
 
       - name: Install latest Clang
