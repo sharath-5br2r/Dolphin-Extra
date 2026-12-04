@@ -139,6 +139,7 @@ modules:
       - -DENABLE_ALSA=OFF
       - -DENABLE_SDL=ON
       - -DENABLE_EVDEV=ON
+      - -DMZ_PPMD=OFF
       - -DDISTRIBUTOR=Dolphin Emulator Project
       - -DCPACK_PACKAGE_CONTACT=Dolphin Emulator Project
     cleanup:
