@@ -101,10 +101,14 @@ jobs:
             -DCMAKE_C_COMPILER=clang-23 \
             -DCMAKE_CXX_COMPILER=clang++-23 \
             -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_AUTOUPDATE=ON \
+            -DDOLPHIN_RELEASE_BUILD=ON \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" \
-            -DFFmpeg_USE_STATIC_LIBS=ON \
+            -DUSE_SYSTEM_LIBS=OFF \
+            -DENCODE_FRAMEDUMPS=OFF \
+            -DENABLE_LLVM=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBIN_INSTALL_DIR="install/usr/bin" \

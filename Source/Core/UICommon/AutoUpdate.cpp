@@ -35,13 +35,13 @@
 #include <unistd.h>
 #endif
 
-#ifdef __APPLE__
+#if defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
 #include <spawn.h>
 #include <sys/stat.h>
 extern char** environ;
 #endif
 
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))
 #define OS_SUPPORTS_UPDATER
 #include "Common/CommonFuncs.h"
 #endif
@@ -66,6 +66,53 @@ bool IsWindowsInstallerInstall()
 #endif
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+bool IsLinuxFlatpak()
+{
+  const char* flatpak_id = std::getenv("FLATPAK_ID");
+  return (flatpak_id != nullptr && flatpak_id[0] != '\0') || File::Exists("/.flatpak-info");
+}
+
+std::string GetLinuxAppImagePath()
+{
+  if (IsLinuxFlatpak())
+    return {};
+  const char* appimage = std::getenv("APPIMAGE");
+  if (appimage != nullptr && appimage[0] != '\0' && File::Exists(appimage))
+    return appimage;
+  return {};
+}
+
+bool IsLinuxAppImage()
+{
+  return !GetLinuxAppImagePath().empty();
+}
+
+std::string GetLinuxTarballRootDir()
+{
+  if (IsLinuxFlatpak() || IsLinuxAppImage())
+    return {};
+
+  if (const char* appdir = std::getenv("APPDIR");
+      appdir != nullptr && appdir[0] != '\0' && File::Exists(std::string(appdir) + "/AppRun"))
+  {
+    std::error_code ec;
+    const auto canon = std::filesystem::weakly_canonical(appdir, ec);
+    return ec ? std::string(appdir) : canon.string();
+  }
+
+  const std::string exe_dir = File::GetExeDirectory();
+  if (exe_dir.ends_with("/usr/bin") && File::Exists(exe_dir + "/../../AppRun"))
+  {
+    std::error_code ec;
+    const auto canon = std::filesystem::weakly_canonical(std::filesystem::path(exe_dir) / ".." / "..", ec);
+    return ec ? std::string{} : canon.string();
+  }
+
+  return {};
+}
+#endif
+
 std::string GetPlatformAssetSuffix(bool use_v3)
 {
 #if defined(_WIN32)
@@ -79,6 +126,17 @@ std::string GetPlatformAssetSuffix(bool use_v3)
 #endif
 #elif defined(__APPLE__)
   return "macos-universal.zip";
+#elif defined(__linux__) && !defined(__ANDROID__)
+#if defined(__aarch64__)
+  const char* arch = "aarch64";
+#else
+  const char* arch = use_v3 ? "x86_64-v3" : "x86_64";
+#endif
+  if (IsLinuxAppImage())
+    return fmt::format("linux-{}.AppImage", arch);
+  if (!GetLinuxTarballRootDir().empty())
+    return fmt::format("linux-{}.tar.gz", arch);
+  return "";
 #else
   return "";
 #endif
@@ -228,7 +286,13 @@ std::string StagedUpdaterAppPath()
 bool AutoUpdateChecker::SystemSupportsAutoUpdates()
 {
 #if defined(AUTOUPDATE) && defined(OS_SUPPORTS_UPDATER)
-  return Common::IsReleaseBuild() || HasCustomUpdateApiUrl();
+  if (!(Common::IsReleaseBuild() || HasCustomUpdateApiUrl()))
+    return false;
+#if defined(__linux__) && !defined(__ANDROID__)
+  return IsLinuxAppImage() || !GetLinuxTarballRootDir().empty();
+#else
+  return true;
+#endif
 #else
   return false;
 #endif
@@ -251,6 +315,9 @@ std::string AutoUpdateChecker::GetDefaultUpdateZipPath()
 #elif defined(_WIN32)
   return File::GetUserPath(D_USER_IDX) +
          (IsWindowsInstallerInstall() ? UPDATE_INSTALLER_FILENAME : UPDATE_ZIP_FILENAME);
+#elif defined(__linux__) && !defined(__ANDROID__)
+  return File::GetUserPath(D_CACHE_IDX) +
+         (IsLinuxAppImage() ? "update.AppImage" : "update.tar.gz");
 #else
   return {};
 #endif
@@ -272,6 +339,13 @@ void AutoUpdateChecker::CleanupFromPreviousUpdate()
   File::Delete(GetDefaultUpdateZipPath(), File::IfAbsentBehavior::NoConsoleWarning);
   File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + ".Dolphin Updater.2.app");
   File::DeleteDirRecursively(File::GetExeDirectory() + DIR_SEP + "Dolphin Updater.app");
+#elif defined(__linux__) && !defined(__ANDROID__)
+  File::Delete(File::GetUserPath(D_CACHE_IDX) + "update.AppImage",
+               File::IfAbsentBehavior::NoConsoleWarning);
+  File::Delete(File::GetUserPath(D_CACHE_IDX) + "update.tar.gz",
+               File::IfAbsentBehavior::NoConsoleWarning);
+  File::Delete(File::GetUserPath(D_CACHE_IDX) + "updater-linux.sh",
+               File::IfAbsentBehavior::NoConsoleWarning);
 #endif
 }
 
@@ -590,6 +664,97 @@ bool AutoUpdateChecker::TriggerUpdate(const std::string& zip_path, const Restart
   pid_t child_pid = 0;
   const int spawn_err = posix_spawn(&child_pid, updater_exe.c_str(), nullptr, nullptr, argv.data(),
                                     environ);
+  if (spawn_err != 0)
+  {
+    SetError(error_out,
+             fmt::format("Could not start updater process: {}", Common::StrerrorString(spawn_err)));
+    return false;
+  }
+
+  s_update_triggered.store(true);
+  return true;
+#elif defined(__linux__) && !defined(__ANDROID__)
+  const std::string appimage_path = GetLinuxAppImagePath();
+  const std::string tarball_root = GetLinuxTarballRootDir();
+  if (appimage_path.empty() && tarball_root.empty())
+  {
+    SetError(error_out, "Automatic updates are only supported for Linux AppImage and tarball builds.");
+    return false;
+  }
+
+  const std::string cache_dir = File::GetUserPath(D_CACHE_IDX);
+  const std::string script_path = cache_dir + "updater-linux.sh";
+  File::CreateFullPath(script_path);
+
+  const std::string restart_flag = restart_mode == RestartMode::RESTART_AFTER_UPDATE ? "1" : "0";
+  std::string script =
+      "#!/bin/sh\n"
+      "set -eu\n"
+      "PARENT_PID=\"$1\"\n"
+      "PACKAGE=\"$2\"\n"
+      "TARGET=\"$3\"\n"
+      "RESTART=\"$4\"\n"
+      "MODE=\"$5\"\n"
+      "while kill -0 \"$PARENT_PID\" 2>/dev/null; do\n"
+      "  sleep 0.2\n"
+      "done\n"
+      "if [ \"$MODE\" = \"appimage\" ]; then\n"
+      "  TMP=\"${TARGET}.update.tmp\"\n"
+      "  cp -f \"$PACKAGE\" \"$TMP\"\n"
+      "  chmod +x \"$TMP\"\n"
+      "  mv -f \"$TMP\" \"$TARGET\"\n"
+      "  rm -f \"$PACKAGE\"\n"
+      "  if [ \"$RESTART\" = \"1\" ]; then\n"
+      "    \"$TARGET\" >/dev/null 2>&1 &\n"
+      "  fi\n"
+      "else\n"
+      "  STAGE=\"${PACKAGE}.stage\"\n"
+      "  rm -rf \"$STAGE\"\n"
+      "  mkdir -p \"$STAGE\"\n"
+      "  tar -xzf \"$PACKAGE\" -C \"$STAGE\"\n"
+      "  TOP_DIR=$(find \"$STAGE\" -mindepth 1 -maxdepth 1 -type d | head -n 1)\n"
+      "  if [ -n \"$TOP_DIR\" ]; then\n"
+      "    cp -a \"$TOP_DIR\"/. \"$TARGET\"/\n"
+      "  fi\n"
+      "  rm -rf \"$STAGE\" \"$PACKAGE\"\n"
+      "  if [ \"$RESTART\" = \"1\" ]; then\n"
+      "    \"$TARGET/AppRun\" >/dev/null 2>&1 &\n"
+      "  fi\n"
+      "fi\n";
+
+  {
+    File::IOFile out(script_path, "wb");
+    if (!out || !out.WriteBytes(script.data(), script.size()))
+    {
+      SetError(error_out, fmt::format("Failed to write Linux updater script '{}'.", script_path));
+      return false;
+    }
+  }
+  if (chmod(script_path.c_str(), 0700) != 0)
+  {
+    SetError(error_out, "Unable to set executable permissions on Linux updater script.");
+    return false;
+  }
+
+  const std::string mode = !appimage_path.empty() ? "appimage" : "tarball";
+  const std::string target = !appimage_path.empty() ? appimage_path : tarball_root;
+  std::vector<std::string> argv_storage = {
+      "/bin/sh",
+      script_path,
+      std::to_string(GetOwnProcessId()),
+      zip_path,
+      target,
+      restart_flag,
+      mode,
+  };
+  std::vector<char*> argv;
+  argv.reserve(argv_storage.size() + 1);
+  for (std::string& s : argv_storage)
+    argv.push_back(s.data());
+  argv.push_back(nullptr);
+
+  pid_t child_pid = 0;
+  const int spawn_err = posix_spawn(&child_pid, "/bin/sh", nullptr, nullptr, argv.data(), environ);
   if (spawn_err != 0)
   {
     SetError(error_out,

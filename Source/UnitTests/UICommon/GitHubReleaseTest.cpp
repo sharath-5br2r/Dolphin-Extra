@@ -126,6 +126,20 @@ TEST(GitHubRelease, ParseLatestReleaseJsonSelectsPlatformAssetAndDigest)
         "name": "dolphin-extra-macos-v2606-2585-universal.zip",
         "size": 41943040,
         "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-macos-v2606-2585-universal.zip"
+      },
+      {
+        "name": "dolphin-extra-linux-v2606-2585-x86_64.AppImage",
+        "size": 90000000,
+        "digest": "sha256:)" +
+                           sha + R"(",
+        "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-linux-v2606-2585-x86_64.AppImage"
+      },
+      {
+        "name": "dolphin-extra-linux-v2606-2585-x86_64-v3.tar.gz",
+        "size": 85000000,
+        "digest": "sha256:)" +
+                           sha + R"(",
+        "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-linux-v2606-2585-x86_64-v3.tar.gz"
       }
     ]
   })";
@@ -147,6 +161,16 @@ TEST(GitHubRelease, ParseLatestReleaseJsonSelectsPlatformAssetAndDigest)
   ASSERT_TRUE(ParseGitHubReleaseJson(json, "macos-universal.zip", false, &mac, &err)) << err;
   EXPECT_EQ(mac.download_size, 41943040u);
   EXPECT_EQ(mac.expected_sha256, body_sha);
+
+  GitHubReleaseInfo linux_appimage;
+  ASSERT_TRUE(ParseGitHubReleaseJson(json, "linux-x86_64.AppImage", false, &linux_appimage, &err))
+      << err;
+  EXPECT_EQ(linux_appimage.asset_name, "dolphin-extra-linux-v2606-2585-x86_64.AppImage");
+
+  GitHubReleaseInfo linux_tarball;
+  ASSERT_TRUE(ParseGitHubReleaseJson(json, "linux-x86_64-v3.tar.gz", false, &linux_tarball, &err))
+      << err;
+  EXPECT_EQ(linux_tarball.asset_name, "dolphin-extra-linux-v2606-2585-x86_64-v3.tar.gz");
 
   // Missing asset fails cleanly.
   EXPECT_FALSE(ParseGitHubReleaseJson(json, "linux-x64.zip", false, &mac, &err));
