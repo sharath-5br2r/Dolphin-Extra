@@ -114,8 +114,8 @@ Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeSetSpectato
 {
   if (auto* client = GetClientPointer(env, obj))
   {
-    sf::Packet packet;
-    packet << static_cast<u8>(NetPlay::MessageID::PadSpectator);
+    NetPlay::NetPacket packet;
+    packet << NetPlay::MessageID::PadSpectator;
     packet << static_cast<bool>(enabled);
     client->SendAsync(std::move(packet));
   }
