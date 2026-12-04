@@ -274,7 +274,11 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
   }
 
   if (!SystemSupportsAutoUpdates())
+  {
+    if (check_type == CheckType::Manual)
+      OnCheckFailed(check_type, "Automatic updates are not enabled in this build.");
     return;
+  }
 
   CleanupFromPreviousUpdate();
 
@@ -284,7 +288,11 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
 
   const std::string platform_suffix = GetPlatformAssetSuffix();
   if (platform_suffix.empty())
+  {
+    if (check_type == CheckType::Manual)
+      OnCheckFailed(check_type, "Automatic updates are not supported on this platform.");
     return;
+  }
 
   const std::string url = fmt::format("{}/releases/latest", GetUpdateApiBaseUrl());
   Common::HttpRequest req{std::chrono::seconds{15}};
