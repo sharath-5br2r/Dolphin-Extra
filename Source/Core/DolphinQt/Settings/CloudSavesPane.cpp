@@ -22,6 +22,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+#include <memory>
 #include <thread>
 
 #include <picojson.h>
@@ -128,8 +130,17 @@ CloudSavesPane::CloudSavesPane()
 
   m_new_remote_button = new QPushButton(tr("New Remote Wizard..."));
   remote_h_layout->addWidget(m_new_remote_button);
+
+  m_edit_remote_button = new QPushButton(tr("Edit Remote..."));
+  remote_h_layout->addWidget(m_edit_remote_button);
+
+  m_delete_remote_button = new QPushButton(tr("Delete Remote"));
+  remote_h_layout->addWidget(m_delete_remote_button);
+
   remote_h_layout->addStretch(1);
   connect(m_new_remote_button, &QPushButton::clicked, this, &CloudSavesPane::OpenRemoteWizard);
+  connect(m_edit_remote_button, &QPushButton::clicked, this, &CloudSavesPane::EditRemote);
+  connect(m_delete_remote_button, &QPushButton::clicked, this, &CloudSavesPane::DeleteRemote);
 
   remote_layout->addLayout(remote_h_layout);
 
@@ -634,6 +645,218 @@ void CloudSavesPane::OpenRemoteWizard()
         tr("Remote \"%1\" saved to %2 successfully.")
             .arg(name, QString::fromStdString(conf_path)));
   }
+}
+
+void CloudSavesPane::EditRemote()
+{
+  const QString old_name = m_remote_combo->currentText().trimmed();
+  if (old_name.isEmpty())
+  {
+    QMessageBox::warning(this, tr("Edit Remote"), tr("Please select or enter a remote name."));
+    return;
+  }
+
+  const std::string conf_path = Memcard::GetRcloneConfigPath();
+  Common::IniFile ini;
+  if (!File::Exists(conf_path) || !ini.Load(conf_path) ||
+      !ini.Exists(old_name.toStdString()))
+  {
+    QMessageBox::warning(
+        this, tr("Edit Remote"),
+        tr("Remote \"%1\" was not found in %2.")
+            .arg(old_name, QString::fromStdString(conf_path)));
+    return;
+  }
+
+  auto* existing_sec = ini.GetOrCreateSection(old_name.toStdString());
+  std::string existing_type;
+  existing_sec->Get("type", &existing_type);
+
+  QDialog dialog(this);
+  dialog.setWindowTitle(tr("Edit Remote: %1").arg(old_name));
+  dialog.resize(560, 440);
+
+  auto* const main_layout = new QVBoxLayout(&dialog);
+
+  auto* const header_form = new QFormLayout;
+  auto* const name_edit = new QLineEdit(old_name, &dialog);
+  auto* const type_edit = new QLineEdit(QString::fromStdString(existing_type), &dialog);
+  header_form->addRow(tr("Remote Name:"), name_edit);
+  header_form->addRow(tr("Provider Type:"), type_edit);
+  main_layout->addLayout(header_form);
+
+  auto* const options_label = new QLabel(tr("Remote Configuration Options:"), &dialog);
+  main_layout->addWidget(options_label);
+
+  auto* const scroll = new QScrollArea(&dialog);
+  scroll->setWidgetResizable(true);
+  auto* const scroll_content = new QWidget(scroll);
+  auto* const rows_layout = new QVBoxLayout(scroll_content);
+  rows_layout->setAlignment(Qt::AlignTop);
+  scroll->setWidget(scroll_content);
+  main_layout->addWidget(scroll, 1);
+
+  struct OptionRow
+  {
+    QWidget* row_widget = nullptr;
+    QLineEdit* key_edit = nullptr;
+    QLineEdit* value_edit = nullptr;
+  };
+  auto rows = std::make_shared<std::vector<OptionRow>>();
+
+  auto add_row = [rows, rows_layout, scroll_content](const QString& key, const QString& val) {
+    auto* const row_widget = new QWidget(scroll_content);
+    auto* const h = new QHBoxLayout(row_widget);
+    h->setContentsMargins(0, 0, 0, 0);
+
+    auto* const k_edit = new QLineEdit(key, row_widget);
+    k_edit->setPlaceholderText(tr("Option key"));
+    k_edit->setMinimumWidth(160);
+    auto* const v_edit = new QLineEdit(val, row_widget);
+    v_edit->setPlaceholderText(tr("Value"));
+    auto* const remove_btn = new QPushButton(tr("Remove"), row_widget);
+
+    h->addWidget(k_edit, 2);
+    h->addWidget(v_edit, 3);
+    h->addWidget(remove_btn);
+    rows_layout->addWidget(row_widget);
+
+    OptionRow entry{row_widget, k_edit, v_edit};
+    rows->push_back(entry);
+
+    QObject::connect(remove_btn, &QPushButton::clicked, row_widget, [rows, row_widget]() {
+      rows->erase(std::remove_if(rows->begin(), rows->end(),
+                                 [row_widget](const OptionRow& r) {
+                                   return r.row_widget == row_widget;
+                                 }),
+                  rows->end());
+      row_widget->deleteLater();
+    });
+  };
+
+  for (const auto& [k, v] : existing_sec->GetValues())
+  {
+    if (k == "type")
+      continue;
+    add_row(QString::fromStdString(k), QString::fromStdString(v));
+  }
+
+  auto* const add_option_btn = new QPushButton(tr("Add Option"), &dialog);
+  connect(add_option_btn, &QPushButton::clicked, &dialog,
+          [&add_row]() { add_row(QString(), QString()); });
+
+  auto* const bottom_layout = new QHBoxLayout;
+  bottom_layout->addWidget(add_option_btn);
+  bottom_layout->addStretch(1);
+
+  auto* const save_btn = new QPushButton(tr("Save"), &dialog);
+  save_btn->setDefault(true);
+  auto* const cancel_btn = new QPushButton(tr("Cancel"), &dialog);
+  bottom_layout->addWidget(save_btn);
+  bottom_layout->addWidget(cancel_btn);
+  main_layout->addLayout(bottom_layout);
+
+  connect(save_btn, &QPushButton::clicked, &dialog, [&]() {
+    if (name_edit->text().trimmed().isEmpty() || type_edit->text().trimmed().isEmpty())
+    {
+      QMessageBox::warning(&dialog, tr("Missing Fields"),
+                           tr("Remote name and provider type cannot be empty."));
+      return;
+    }
+    dialog.accept();
+  });
+  connect(cancel_btn, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+  if (dialog.exec() != QDialog::Accepted)
+    return;
+
+  const QString new_name = name_edit->text().trimmed();
+  const QString new_type = type_edit->text().trimmed();
+  const std::string old_sec_name = old_name.toStdString();
+  const std::string new_sec_name = new_name.toStdString();
+
+  if (new_sec_name != old_sec_name)
+  {
+    ini.DeleteSection(old_sec_name);
+    picojson::object del_input;
+    del_input["name"] = picojson::value(old_sec_name);
+    Memcard::RcloneRPC("config/delete", picojson::value(del_input).serialize());
+  }
+  else
+  {
+    ini.DeleteSection(new_sec_name);
+  }
+
+  auto* updated_sec = ini.GetOrCreateSection(new_sec_name);
+  updated_sec->Set("type", new_type.toStdString());
+
+  picojson::object params;
+  for (const auto& r : *rows)
+  {
+    const QString k = r.key_edit->text().trimmed();
+    const QString v = r.value_edit->text().trimmed();
+    if (!k.isEmpty() && k != QStringLiteral("type"))
+    {
+      updated_sec->Set(k.toStdString(), v.toStdString());
+      params[k.toStdString()] = picojson::value(v.toStdString());
+    }
+  }
+
+  if (!ini.Save(conf_path))
+  {
+    QMessageBox::critical(this, tr("Edit Remote"),
+                          tr("Failed to save changes to %1.").arg(QString::fromStdString(conf_path)));
+    return;
+  }
+
+  picojson::object rpc_input;
+  rpc_input["name"] = picojson::value(new_sec_name);
+  rpc_input["parameters"] = picojson::value(params);
+  if (new_sec_name != old_sec_name || new_type.toStdString() != existing_type)
+  {
+    rpc_input["type"] = picojson::value(new_type.toStdString());
+    Memcard::RcloneRPC("config/create", picojson::value(rpc_input).serialize());
+  }
+  else
+  {
+    Memcard::RcloneRPC("config/update", picojson::value(rpc_input).serialize());
+  }
+
+  Config::SetBaseOrCurrent(Config::MAIN_CLOUDSYNC_REMOTE, new_sec_name);
+  RefreshRemotesList();
+  RunCheck();
+}
+
+void CloudSavesPane::DeleteRemote()
+{
+  const QString name = m_remote_combo->currentText().trimmed();
+  if (name.isEmpty())
+    return;
+
+  if (QMessageBox::question(
+          this, tr("Delete Remote"),
+          tr("Remove remote \"%1\" from rclone.conf?").arg(name)) != QMessageBox::Yes)
+  {
+    return;
+  }
+
+  const std::string conf_path = Memcard::GetRcloneConfigPath();
+  Common::IniFile ini;
+  if (File::Exists(conf_path) && ini.Load(conf_path))
+  {
+    ini.DeleteSection(name.toStdString());
+    ini.Save(conf_path);
+  }
+
+  picojson::object del_input;
+  del_input["name"] = picojson::value(name.toStdString());
+  Memcard::RcloneRPC("config/delete", picojson::value(del_input).serialize());
+
+  if (Config::Get(Config::MAIN_CLOUDSYNC_REMOTE) == name.toStdString())
+    Config::SetBaseOrCurrent(Config::MAIN_CLOUDSYNC_REMOTE, std::string{});
+
+  RefreshRemotesList();
+  RunCheck();
 }
 
 void CloudSavesPane::RunCheck()

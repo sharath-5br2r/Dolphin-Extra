@@ -25,6 +25,8 @@ private:
   void RefreshRemotesList();
   void MigrateRemoteFolder(const QString& old_folder, const QString& new_folder);
   void OpenRemoteWizard();
+  void EditRemote();
+  void DeleteRemote();
   void BrowseConfigFile();
 
   struct ProviderOption
@@ -61,6 +63,8 @@ private:
   QLineEdit* m_config_file_edit;
   QPushButton* m_browse_config_button;
   QPushButton* m_new_remote_button;
+  QPushButton* m_edit_remote_button;
+  QPushButton* m_delete_remote_button;
   QPushButton* m_check_button;
   QString m_previous_remote_folder;
 };
