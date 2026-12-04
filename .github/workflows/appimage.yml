@@ -122,7 +122,8 @@ jobs:
           set -euxo pipefail
           mkdir -p "$GITHUB_WORKSPACE/style-prefix"
 
-          git clone --depth 1 --branch master https://github.com/tsujan/Kvantum.git /tmp/Kvantum
+          git clone --depth 1 --branch V1.1.2 https://github.com/tsujan/Kvantum.git /tmp/Kvantum
+          sed -i 's|set(KVANTUM_STYLE_DIR "${_Qt6_PLUGIN_INSTALL_DIR}/styles/")|set(KVANTUM_STYLE_DIR "${CMAKE_INSTALL_PREFIX}/plugins/styles/")|' /tmp/Kvantum/Kvantum/style/CMakeLists.txt
           cmake -S /tmp/Kvantum/Kvantum -B /tmp/Kvantum/build -GNinja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
             -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON

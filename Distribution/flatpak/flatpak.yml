@@ -98,18 +98,16 @@ modules:
 
   # Bundle the Qt 6 Kvantum style and its default themes in /app.
   - name: kvantum
-    buildsystem: cmake-ninja
-    subdir: Kvantum
-    config-opts:
-      - -DCMAKE_BUILD_TYPE=Release
-      - -DCMAKE_INSTALL_PREFIX=/app
-      - -DENABLE_QT5=OFF
-      - -DWITHOUT_KF=ON
-      - -DWITHOUT_X11=ON
+    buildsystem: simple
+    build-commands:
+      - sed -i 's|set(KVANTUM_STYLE_DIR "${_Qt6_PLUGIN_INSTALL_DIR}/styles/")|set(KVANTUM_STYLE_DIR "${CMAKE_INSTALL_PREFIX}/lib/plugins/styles/")|' Kvantum/style/CMakeLists.txt
+      - cmake -S Kvantum -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
+      - cmake --build build -j ${FLATPAK_BUILDER_N_JOBS}
+      - cmake --install build
     sources:
       - type: git
         url: https://github.com/tsujan/Kvantum.git
-        branch: master
+        tag: V1.1.2
     cleanup:
       - /share/applications/kvantum*
       - /share/icons
