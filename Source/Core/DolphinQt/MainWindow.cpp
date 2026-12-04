@@ -3059,6 +3059,29 @@ void MainWindow::StartGame(std::unique_ptr<BootParameters>&& parameters, bool co
     return;
   }
 
+  if (Config::Get(Config::MAIN_WII_SD_CARD))
+  {
+    const std::string sd_path = Config::Get(Config::MAIN_WII_SD_CARD_IMAGE_PATH);
+    if (!sd_path.empty() && !File::Exists(sd_path))
+    {
+      const auto parent = std::filesystem::path(StringToPath(sd_path)).parent_path();
+      std::error_code ec;
+      if (parent.empty() || !std::filesystem::exists(parent, ec))
+      {
+        const auto choice = ModalMessageBox::warning(
+            this, tr("Wii SD Card Not Found"),
+            tr("The configured Wii SD Card path does not exist:\n%1\n\n"
+               "Reset the SD Card Path to the default location?")
+                .arg(QString::fromStdString(sd_path)),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+        if (choice == QMessageBox::Yes)
+          Config::SetBaseOrCurrent(Config::MAIN_WII_SD_CARD_IMAGE_PATH, std::string{});
+        else if (choice == QMessageBox::Cancel)
+          return;
+      }
+    }
+  }
+
   // We need the render widget before booting.
   if (m_big_picture_requested)
   {
