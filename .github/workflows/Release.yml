@@ -164,12 +164,12 @@ jobs:
                           m_version = re.search(r"versionCode=\x27([^\x27]+)\x27", out)
                           if m_version:
                               version_code = m_version.group(1)
-                          m_den = re.search(r"densities:\s*\x27([^\x27]+)\x27", out)
+                          m_den = re.search(r"densities:\s*(.+)", out)
                           if m_den:
-                              densities = [d for d in m_den.group(1).split() if d]
-                          m_nat = re.search(r"native-code:\s*\x27([^\x27]+)\x27", out)
+                              densities = re.findall(r"\x27([^\x27]+)\x27", m_den.group(1))
+                          m_nat = re.search(r"native-code:\s*(.+)", out)
                           if m_nat:
-                              native_libraries = [n for n in m_nat.group(1).split() if n]
+                              native_libraries = re.findall(r"\x27([^\x27]+)\x27", m_nat.group(1))
                   except Exception as e:
                       print(f"aapt dump failed: {e}")
 
