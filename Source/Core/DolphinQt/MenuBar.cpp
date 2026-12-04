@@ -341,6 +341,15 @@ void MenuBar::AddToolsMenu()
   connect(m_wad_install_action, &QAction::triggered, this, &MenuBar::InstallWAD);
   m_disc_to_wii_menu_action = m_ui.menuTools->addAction(tr("Add Disc Image to Wii Menu..."), this,
                                                        &MenuBar::InstallDiscImageToWiiMenu);
+  m_ui.menuTools->addAction(tr("Repair Wii Menu Channels"), this, [this] {
+    if (!Core::IsUninitialized(Core::System::GetInstance()))
+      return;
+    if (!WiiForwarder::RepairChannels())
+      ModalMessageBox::warning(
+          m_menu_bar, tr("Channel repair"),
+          tr("Repair could not finish. Check permissions and the profile log."));
+    Settings::Instance().NANDRefresh();
+  });
   m_manage_nand_menu = m_ui.menuManageNand;
   m_import_backup = m_ui.actionToolsImportNandBackup;
   connect(m_import_backup, &QAction::triggered, this, &MenuBar::ImportNANDBackup);
