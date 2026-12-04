@@ -152,7 +152,27 @@ jobs:
           cmake --build /tmp/Kvantum/build --parallel 2
           cmake --install /tmp/Kvantum/build
 
-          for kf_repo in extra-cmake-modules kcoreaddons kconfig kguiaddons kcolorscheme kwindowsystem karchive ki18n kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
+          for kf_repo in extra-cmake-modules; do
+            git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
+            cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX=/tmp/kf6-prefix \
+              -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \
+              -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
+              -DBUILD_TESTING=OFF
+            cmake --build "/tmp/kf6/${kf_repo}/build" --parallel 2
+            cmake --install "/tmp/kf6/${kf_repo}/build"
+          done
+
+          git clone --depth 1 --branch v1.13.0 https://invent.kde.org/libraries/plasma-wayland-protocols.git /tmp/kf6/plasma-wayland-protocols
+          cmake -S /tmp/kf6/plasma-wayland-protocols -B /tmp/kf6/plasma-wayland-protocols/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/kf6-prefix \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix"
+          cmake --build /tmp/kf6/plasma-wayland-protocols/build --parallel 2
+          cmake --install /tmp/kf6/plasma-wayland-protocols/build
+
+          for kf_repo in kcoreaddons kconfig kguiaddons kcolorscheme kwindowsystem karchive ki18n kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
             git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
             cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
               -DCMAKE_BUILD_TYPE=Release \
