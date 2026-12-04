@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euxo pipefail
           VERSION="${VERSION:-${GITHUB_SHA::10}}"
-          BUNDLE="dolphin-extra-${VERSION}-${ARCH}.flatpak"
+          BUNDLE="dolphin-extra-linux-${VERSION}-${ARCH}.flatpak"
           flatpak-builder --user --install-deps-from=flathub --force-clean \
             --repo=flatpak-repo build-flatpak Distribution/flatpak/flatpak.yml
           flatpak build-bundle --arch="$BUILD_ARCH" flatpak-repo "$BUNDLE" org.DolphinEmu.dolphin-emu

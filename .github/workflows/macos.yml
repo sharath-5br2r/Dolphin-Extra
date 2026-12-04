@@ -174,7 +174,7 @@ jobs:
         id: create-artifact
         run: |
           VERSION="${{ inputs.version }}"
-          ARCHIVE_NAME="dolphin-extra-${VERSION}-macos-universal"
+          ARCHIVE_NAME="dolphin-extra-macos-${VERSION}-universal"
           ditto -c -k --sequesterRsrc --keepParent build/Binaries/Dolphin.app "${ARCHIVE_NAME}.zip"
           mkdir -p artifact
           mv "${ARCHIVE_NAME}.zip" artifact/
