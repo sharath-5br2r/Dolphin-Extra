@@ -136,10 +136,10 @@ jobs:
           ninja
           ninja install
 
-      - name: Build Kvantum Qt 6 style
+      - name: Build Kvantum and Breeze Qt 6 styles
         run: |
           set -euxo pipefail
-          mkdir -p "$GITHUB_WORKSPACE/style-prefix"
+          mkdir -p "$GITHUB_WORKSPACE/style-prefix" /tmp/kf6-prefix
 
           git clone --depth 1 --branch V1.1.2 https://github.com/tsujan/Kvantum.git /tmp/Kvantum
           sed -i 's|set(KVANTUM_STYLE_DIR "${_Qt6_PLUGIN_INSTALL_DIR}/styles/")|set(KVANTUM_STYLE_DIR "${CMAKE_INSTALL_PREFIX}/plugins/styles/")|' /tmp/Kvantum/Kvantum/style/CMakeLists.txt
@@ -149,6 +149,32 @@ jobs:
             -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
           cmake --build /tmp/Kvantum/build --parallel 2
           cmake --install /tmp/Kvantum/build
+
+          for kf_repo in extra-cmake-modules kcoreaddons kconfig kguiaddons kcolorscheme kwindowsystem karchive ki18n kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
+            git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
+            cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_PREFIX=/tmp/kf6-prefix \
+              -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \
+              -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
+              -DBUILD_TESTING=OFF \
+              -DBUILD_QCH=OFF \
+              -DBUILD_PYTHON_BINDINGS=OFF
+            cmake --build "/tmp/kf6/${kf_repo}/build" --parallel 2
+            cmake --install "/tmp/kf6/${kf_repo}/build"
+          done
+
+          git clone --depth 1 --branch v6.1.5 https://github.com/KDE/breeze.git /tmp/breeze
+          cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \
+            -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
+            -DBUILD_TESTING=OFF -DBUILD_QT5=OFF -DBUILD_QT6=ON \
+            -DBUILD_WITH_QTQUICK=OFF -DBUILD_CURSOR=OFF \
+            -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
+            -DCMAKE_CXX_FLAGS=-Wno-error=shadow
+          cmake --build /tmp/breeze/build --parallel 2
+          cmake --install /tmp/breeze/build
 
       - name: Package Linux Dolphin (AppImage + tar.gz)
         run: |
@@ -183,6 +209,7 @@ jobs:
 
           mkdir -p artifact
           export PATH="$QT_ROOT_DIR/bin:$PATH"
+          export LD_LIBRARY_PATH="/tmp/kf6-prefix/lib:/tmp/kf6-prefix/lib/x86_64-linux-gnu:/tmp/kf6-prefix/lib/aarch64-linux-gnu:$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH:-}"
           export QMAKE="$QT_ROOT_DIR/bin/qmake6"
           ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun --appdir="$GITHUB_WORKSPACE"/squashfs-root/ --plugin qt --output appimage || true
 
