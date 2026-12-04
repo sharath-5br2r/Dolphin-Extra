@@ -121,7 +121,7 @@ jobs:
           ninja
           ninja install
 
-      - name: Build Kvantum and Breeze Qt 6 styles
+      - name: Build Kvantum Qt 6 style
         run: |
           set -euxo pipefail
           mkdir -p "$GITHUB_WORKSPACE/style-prefix"
@@ -133,14 +133,6 @@ jobs:
             -DENABLE_QT5=OFF -DWITHOUT_KF=ON -DWITHOUT_X11=ON
           cmake --build /tmp/Kvantum/build --parallel 2
           cmake --install /tmp/Kvantum/build
-
-          git clone --depth 1 --branch master https://github.com/KDE/breeze.git /tmp/breeze
-          cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
-            -DBUILD_TESTING=OFF -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
-            -DWITH_QT5=OFF -DCMAKE_CXX_FLAGS=-Wno-error=shadow
-          cmake --build /tmp/breeze/build --parallel 2
-          cmake --install /tmp/breeze/build
 
       - name: Package Linux Dolphin (AppImage + tar.gz)
         run: |

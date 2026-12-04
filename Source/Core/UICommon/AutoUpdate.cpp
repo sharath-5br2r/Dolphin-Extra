@@ -544,7 +544,9 @@ bool AutoUpdateChecker::TriggerUpdate(const std::string& zip_path, const Restart
   const std::string install_dir = File::GetExeDirectory();
   const bool needs_elevation = DoesInstallDirNeedElevation(install_dir);
 
-  if (Common::CaseInsensitiveEndsWith(zip_path, ".exe"))
+  if (zip_path.size() >= 4 &&
+      Common::CaseInsensitiveEquals(std::string_view(zip_path).substr(zip_path.size() - 4),
+                                    ".exe"))
   {
     const std::wstring w_installer = UTF8ToWString(zip_path);
     const std::wstring w_dir = UTF8ToWString(install_dir);

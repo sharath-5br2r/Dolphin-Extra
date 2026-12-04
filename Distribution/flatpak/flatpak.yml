@@ -119,13 +119,16 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DBUILD_TESTING=OFF
+      - -DBUILD_QT5=OFF
+      - -DBUILD_QT6=ON
+      - -DBUILD_WITH_QTQUICK=OFF
+      - -DBUILD_CURSOR=OFF
       - -DWITH_DECORATIONS=OFF
       - -DWITH_WALLPAPERS=OFF
-      - -DWITH_QT5=OFF
     sources:
       - type: git
         url: https://github.com/KDE/breeze.git
-        branch: master
+        tag: v6.1.5
     cleanup:
       - /share/locale
 
