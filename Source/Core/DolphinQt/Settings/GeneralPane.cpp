@@ -36,10 +36,12 @@
 
 constexpr int AUTO_UPDATE_DISABLE_INDEX = 0;
 constexpr int AUTO_UPDATE_RELEASE_INDEX = 1;
+constexpr int AUTO_UPDATE_RELEASE_V3_INDEX = 2;
 
 constexpr const char* AUTO_UPDATE_DISABLE_STRING = "";
 // This setting controls fork-release notifications only; the stock engine is not linked.
 constexpr const char* AUTO_UPDATE_RELEASE_STRING = "fork";
+constexpr const char* AUTO_UPDATE_RELEASE_V3_STRING = "releases-v3";
 
 constexpr int FALLBACK_REGION_NTSCJ_INDEX = 0;
 constexpr int FALLBACK_REGION_NTSCU_INDEX = 1;
@@ -158,6 +160,9 @@ void GeneralPane::LoadConfig()
 
     if (track.empty())
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_DISABLE_INDEX);
+    else if (track == "releases-v3" &&
+             m_ui->autoUpdateComboBox->count() > AUTO_UPDATE_RELEASE_V3_INDEX)
+      SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_V3_INDEX);
     else
       SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_INDEX);
   }
@@ -194,6 +199,9 @@ static QString UpdateTrackFromIndex(int index)
     break;
   case AUTO_UPDATE_RELEASE_INDEX:
     value = QString::fromStdString(AUTO_UPDATE_RELEASE_STRING);
+    break;
+  case AUTO_UPDATE_RELEASE_V3_INDEX:
+    value = QString::fromStdString(AUTO_UPDATE_RELEASE_V3_STRING);
     break;
   }
 
@@ -335,6 +343,9 @@ void GeneralPane::AddDescriptions()
 
   if (true)
   {
+#if defined(_M_X86_64) || defined(__x86_64__)
+    m_ui->autoUpdateComboBox->addItem(tr("Releases (x86-64-v3, GitHub)"));
+#endif
     ConfigWidget::SetDescription(
         m_ui->autoUpdateComboBox, tr("Fork Releases"),
         tr("Check for stable fork releases. Downloads open in your browser and do not install the "

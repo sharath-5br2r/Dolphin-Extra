@@ -116,6 +116,13 @@ TEST(GitHubRelease, ParseLatestReleaseJsonSelectsPlatformAssetAndDigest)
         "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-windows-v2606-2585-x86_64.zip"
       },
       {
+        "name": "dolphin-extra-windows-v2606-2585-x86_64-installer.exe",
+        "size": 45000000,
+        "digest": "sha256:)" +
+                           sha + R"(",
+        "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-windows-v2606-2585-x86_64-installer.exe"
+      },
+      {
         "name": "dolphin-extra-macos-v2606-2585-universal.zip",
         "size": 41943040,
         "browser_download_url": "https://github.com/sharath-5br2r/Dolphin-Extra/releases/download/v2606-2585/dolphin-extra-macos-v2606-2585-universal.zip"
@@ -129,6 +136,12 @@ TEST(GitHubRelease, ParseLatestReleaseJsonSelectsPlatformAssetAndDigest)
   EXPECT_EQ(win.tag_name, "v2606-2585");
   EXPECT_EQ(win.download_size, 52428800u);
   EXPECT_EQ(win.expected_sha256, sha);
+
+  GitHubReleaseInfo win_inst;
+  ASSERT_TRUE(ParseGitHubReleaseJson(json, "windows-x86_64-installer.exe", false, &win_inst, &err))
+      << err;
+  EXPECT_EQ(win_inst.asset_name, "dolphin-extra-windows-v2606-2585-x86_64-installer.exe");
+  EXPECT_EQ(win_inst.download_size, 45000000u);
 
   GitHubReleaseInfo mac;
   ASSERT_TRUE(ParseGitHubReleaseJson(json, "macos-universal.zip", false, &mac, &err)) << err;
@@ -170,4 +183,6 @@ TEST(GitHubRelease, NormalizeUpdateTrackMigratesLegacyTracks)
   EXPECT_EQ(AutoUpdateChecker::NormalizeUpdateTrack("beta"), "releases");
   EXPECT_EQ(AutoUpdateChecker::NormalizeUpdateTrack("dev"), "releases");
   EXPECT_EQ(AutoUpdateChecker::NormalizeUpdateTrack("releases"), "releases");
+  EXPECT_EQ(AutoUpdateChecker::NormalizeUpdateTrack("releases-v3"), "releases-v3");
+  EXPECT_EQ(AutoUpdateChecker::NormalizeUpdateTrack("v3"), "releases-v3");
 }

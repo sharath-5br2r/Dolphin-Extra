@@ -57,13 +57,25 @@ void SetError(std::string* error_out, std::string message)
     *error_out = std::move(message);
 }
 
-std::string GetPlatformAssetSuffix()
+bool IsWindowsInstallerInstall()
+{
+#ifdef _WIN32
+  return File::Exists(File::GetExeDirectory() + DIR_SEP + "uninst.exe");
+#else
+  return false;
+#endif
+}
+
+std::string GetPlatformAssetSuffix(bool use_v3)
 {
 #if defined(_WIN32)
+  const bool installer = IsWindowsInstallerInstall();
 #if defined(_M_ARM64) || defined(_M_ARM_64) || defined(__aarch64__)
-  return "windows-arm64.zip";
+  return installer ? "windows-arm64-installer.exe" : "windows-arm64.zip";
 #else
-  return "windows-x86_64.zip";
+  const char* arch = use_v3 ? "x86_64-v3" : "x86_64";
+  return installer ? fmt::format("windows-{}-installer.exe", arch) :
+                     fmt::format("windows-{}.zip", arch);
 #endif
 #elif defined(__APPLE__)
   return "macos-universal.zip";
@@ -102,6 +114,7 @@ u32 GetOwnProcessId()
 #ifdef OS_SUPPORTS_UPDATER
 constexpr char UPDATER_LOG_FILE[] = "Updater.log";
 constexpr char UPDATE_ZIP_FILENAME[] = "update.zip";
+constexpr char UPDATE_INSTALLER_FILENAME[] = "update-installer.exe";
 
 #ifdef _WIN32
 constexpr char STAGED_UPDATER_FILENAME[] = "Updater.staged.exe";
@@ -225,6 +238,8 @@ std::string AutoUpdateChecker::NormalizeUpdateTrack(std::string_view track)
 {
   if (track.empty())
     return {};
+  if (track == "releases-v3" || track == "v3")
+    return "releases-v3";
   // Migrate legacy upstream track names ("beta", "dev") cleanly to the fork's GitHub Releases.
   return "releases";
 }
@@ -234,7 +249,8 @@ std::string AutoUpdateChecker::GetDefaultUpdateZipPath()
 #ifdef __APPLE__
   return File::GetUserPath(D_CACHE_IDX) + UPDATE_ZIP_FILENAME;
 #elif defined(_WIN32)
-  return File::GetUserPath(D_USER_IDX) + UPDATE_ZIP_FILENAME;
+  return File::GetUserPath(D_USER_IDX) +
+         (IsWindowsInstallerInstall() ? UPDATE_INSTALLER_FILENAME : UPDATE_ZIP_FILENAME);
 #else
   return {};
 #endif
@@ -244,7 +260,10 @@ void AutoUpdateChecker::CleanupFromPreviousUpdate()
 {
 #ifdef _WIN32
   File::Delete(StagedUpdaterPath(), File::IfAbsentBehavior::NoConsoleWarning);
-  File::Delete(GetDefaultUpdateZipPath(), File::IfAbsentBehavior::NoConsoleWarning);
+  File::Delete(File::GetUserPath(D_USER_IDX) + UPDATE_ZIP_FILENAME,
+               File::IfAbsentBehavior::NoConsoleWarning);
+  File::Delete(File::GetUserPath(D_USER_IDX) + UPDATE_INSTALLER_FILENAME,
+               File::IfAbsentBehavior::NoConsoleWarning);
   // Legacy log location cleanup.
   File::Delete(File::GetExeDirectory() + DIR_SEP + "Updater.log",
                File::IfAbsentBehavior::NoConsoleWarning);
@@ -279,8 +298,9 @@ void AutoUpdateChecker::CheckForUpdate(std::string_view update_track,
   if (check_type == CheckType::Automatic && normalized_track.empty())
     return;
 
+  const bool use_v3 = normalized_track == "releases-v3";
   const std::string platform_suffix =
-      SystemSupportsAutoUpdates() ? GetPlatformAssetSuffix() : std::string{};
+      SystemSupportsAutoUpdates() ? GetPlatformAssetSuffix(use_v3) : std::string{};
 
   const std::string url = fmt::format("{}/releases/latest", GetUpdateApiBaseUrl());
   Common::HttpRequest req{std::chrono::seconds{15}};
@@ -448,6 +468,31 @@ bool AutoUpdateChecker::TriggerUpdate(const std::string& zip_path, const Restart
 
 #ifdef _WIN32
   const std::string install_dir = File::GetExeDirectory();
+  const bool needs_elevation = DoesInstallDirNeedElevation(install_dir);
+
+  if (Common::CaseInsensitiveEndsWith(zip_path, ".exe"))
+  {
+    const std::wstring w_installer = UTF8ToWString(zip_path);
+    const std::wstring w_dir = UTF8ToWString(install_dir);
+    INFO_LOG_FMT(COMMON, "Launching NSIS installer '{}' (elevated={})", zip_path, needs_elevation);
+
+    SHELLEXECUTEINFOW sei = {};
+    sei.cbSize = sizeof(sei);
+    sei.lpVerb = needs_elevation ? L"runas" : nullptr;
+    sei.lpFile = w_installer.c_str();
+    sei.lpDirectory = w_dir.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&sei))
+    {
+      SetError(error_out, fmt::format("Could not start installer process: {}",
+                                      Common::GetLastErrorString()));
+      return false;
+    }
+
+    s_update_triggered.store(true);
+    return true;
+  }
+
   const std::string staged_updater = StagedUpdaterPath();
   File::Delete(staged_updater, File::IfAbsentBehavior::NoConsoleWarning);
 
@@ -465,7 +510,6 @@ bool AutoUpdateChecker::TriggerUpdate(const std::string& zip_path, const Restart
     args += QuoteWindowsArg(fmt::format("--binary-to-restart={}", File::GetExePath()));
   }
 
-  const bool needs_elevation = DoesInstallDirNeedElevation(install_dir);
   const std::wstring w_updater = UTF8ToWString(staged_updater);
   const std::wstring w_args = UTF8ToWString(args);
   const std::wstring w_dir = UTF8ToWString(install_dir);
