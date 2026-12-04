@@ -155,6 +155,14 @@
     <string name="wii_sd_card_file_to_folder_confirmation">You are about to unpack the content of the SD card file into the SD sync folder. All current content of the folder will be deleted. Are you sure you want to continue?</string>
     <string name="wii_converting">Converting…</string>
     <string name="wii_convert_success">Conversion done.</string>
+    <string name="wii_forwarder_auto_sync">Auto-Sync Wii Menu Channels</string>
+    <string name="wii_forwarder_auto_sync_description">Automatically create and update Wii Menu forwarder channels for Wii games in your library.</string>
+    <string name="wii_repair_channels">Repair Wii Menu Channels</string>
+    <string name="wii_repair_channels_description">Repair interrupted Wii Menu channel installs, removals, and banner icons.</string>
+    <string name="wii_repair_channels_confirmation">Repair Wii Menu forwarder channels now?</string>
+    <string name="wii_repair_channels_running">Repairing Wii Menu channels…</string>
+    <string name="wii_repair_channels_success">Wii Menu channels repaired.</string>
+    <string name="wii_repair_channels_failure">Failed to repair Wii Menu channels.</string>
     <string name="wii_convert_failure">Conversion failed.</string>
     <string name="wiimote_rumble">Wii Remote Rumble</string>
     <string name="wiimote_volume">Wii Remote Speaker Volume</string>

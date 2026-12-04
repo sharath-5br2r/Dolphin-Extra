@@ -81,6 +81,7 @@ static Common::IniFile LoadMappingFile()
 static bool SaveMappingFile(Common::IniFile& ini)
 {
   const auto path = GetForwarderMappingFilePath();
+  File::CreateFullPath(path);
   return ini.Save(path + ".tmp") && File::RenameSync(path + ".tmp", path);
 }
 

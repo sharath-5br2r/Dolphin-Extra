@@ -11,6 +11,7 @@
 
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
+#include "Core/Config/MainSettings.h"
 #include "Core/WiiForwarder.h"
 #include "DiscIO/Enums.h"
 #include "UICommon/GameFile.h"
@@ -132,6 +133,8 @@ JNIEXPORT jobject JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_add
   bool cache_changed = false;
   auto game = GetPointer(env, obj)->AddOrGet(GetJString(env, path), &cache_changed);
   if (cache_changed && game && game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+      Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC) &&
+      WiiForwarder::AvailableSlots(WiiForwarder::CountVisibleChannels()) > 0 &&
       !WiiForwarder::IsForwarderInstalled(game->GetFilePath()))
   {
     if (WiiForwarder::InstallForwarder(game->GetFilePath(), /*silent=*/true))
@@ -145,10 +148,15 @@ JNIEXPORT jobject JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_add
 JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_update(
     JNIEnv* env, jobject obj, jobjectArray game_paths)
 {
+  const bool auto_sync = Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC);
+  if (auto_sync)
+    WiiForwarder::RepairChannels();
+
   return GetPointer(env, obj)->Update(
       JStringArrayToVector(env, game_paths),
-      [](const std::shared_ptr<const UICommon::GameFile>& game) {
-        if (game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+      [auto_sync](const std::shared_ptr<const UICommon::GameFile>& game) {
+        if (auto_sync && game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+            WiiForwarder::AvailableSlots(WiiForwarder::CountVisibleChannels()) > 0 &&
             !WiiForwarder::IsForwarderInstalled(game->GetFilePath()))
         {
           if (WiiForwarder::InstallForwarder(game->GetFilePath(), /*silent=*/true))

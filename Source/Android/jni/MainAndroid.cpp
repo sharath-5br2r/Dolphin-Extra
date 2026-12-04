@@ -655,6 +655,11 @@ JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_RunNetPlay(
 JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_RunSystemMenu(JNIEnv* env,
                                                                                   jclass)
 {
+  if (!WiiForwarder::RepairChannels())
+  {
+    __android_log_print(ANDROID_LOG_WARN, DOLPHIN_TAG,
+                        "WiiForwarder::RepairChannels failed before booting Wii Menu");
+  }
   Run(env, std::make_unique<BootParameters>(BootParameters::NANDTitle{Titles::SYSTEM_MENU}), false);
 }
 

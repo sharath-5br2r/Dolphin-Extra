@@ -139,6 +139,12 @@ enum class BooleanSetting(
         false
     ),
     MAIN_WII_WIILINK_ENABLE(Settings.FILE_DOLPHIN, Settings.SECTION_INI_CORE, "EnableWiiLink", false),
+    MAIN_WII_FORWARDER_AUTO_SYNC(
+        Settings.FILE_DOLPHIN,
+        Settings.SECTION_INI_CORE,
+        "WiiForwarderAutoSync",
+        true
+    ),
     MAIN_DSP_JIT(Settings.FILE_DOLPHIN, Settings.SECTION_INI_DSP, "EnableJIT", true),
     MAIN_TIME_TRACKING(
         Settings.FILE_DOLPHIN,

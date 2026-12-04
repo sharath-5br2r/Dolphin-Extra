@@ -656,6 +656,14 @@ TEST_F(DolphinExtraWiiMenuTest, DoesNotReplaceUnrelatedActiveContentWithAQuarant
   EXPECT_EQ(content, "unrelated");
 }
 
+TEST_F(DolphinExtraWiiMenuTest, RepairChannelsSucceedsWhenWiiRootDoesNotExistYet)
+{
+  const auto wii_root = File::GetUserPath(D_WIIROOT_IDX);
+  ASSERT_TRUE(File::DeleteDirRecursively(wii_root));
+  EXPECT_TRUE(WiiForwarder::RepairChannels());
+  EXPECT_TRUE(File::Exists(WiiForwarder::GetForwarderMappingFilePath()));
+}
+
 TEST_F(DolphinExtraWiiMenuTest, RetriesFullArtMigrationWhenAnOfflineOriginalReturns)
 {
   const auto source = LegacyMarioParty9();

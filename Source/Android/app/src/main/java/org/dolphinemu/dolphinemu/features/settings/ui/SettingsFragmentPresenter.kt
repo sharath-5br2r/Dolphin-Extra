@@ -1188,6 +1188,35 @@ class SettingsFragmentPresenter(
                 false
             ) { convertOnThread { WiiUtils.syncSdImageToSdFolder() } })
 
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.MAIN_WII_FORWARDER_AUTO_SYNC,
+                R.string.wii_forwarder_auto_sync,
+                R.string.wii_forwarder_auto_sync_description
+            )
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.wii_repair_channels,
+                R.string.wii_repair_channels_description,
+                R.string.wii_repair_channels_confirmation,
+                0,
+                true
+            ) {
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.wii_repair_channels_running,
+                    0
+                ) {
+                    context.resources.getString(
+                        if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                        else R.string.wii_repair_channels_failure
+                    )
+                }
+            })
+
         sl.add(HeaderSetting(context, R.string.wii_wiimote_settings, 0))
         sl.add(
             SwitchSetting(

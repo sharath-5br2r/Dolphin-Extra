@@ -232,4 +232,23 @@ Java_org_dolphinemu_dolphinemu_utils_WiiUtils_uninstallForwarder(JNIEnv* env, jc
   }
   return JNI_FALSE;
 }
+
+JNIEXPORT jboolean JNICALL
+Java_org_dolphinemu_dolphinemu_utils_WiiUtils_repairChannels(JNIEnv*, jclass)
+{
+  return static_cast<jboolean>(WiiForwarder::RepairChannels());
+}
+
+JNIEXPORT jint JNICALL
+Java_org_dolphinemu_dolphinemu_utils_WiiUtils_countVisibleChannels(JNIEnv*, jclass)
+{
+  return static_cast<jint>(WiiForwarder::CountVisibleChannels());
+}
+
+JNIEXPORT jint JNICALL
+Java_org_dolphinemu_dolphinemu_utils_WiiUtils_availableSlots(JNIEnv*, jclass, jint visibleCount)
+{
+  return static_cast<jint>(
+      WiiForwarder::AvailableSlots(visibleCount > 0 ? static_cast<size_t>(visibleCount) : 0));
+}
 }
