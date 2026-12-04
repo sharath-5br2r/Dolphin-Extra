@@ -204,12 +204,16 @@ dependencies {
 
 fun getGitVersion(): String {
     try {
-        val latestTag = ProcessBuilder("git", "tag", "--list", "[0-9][0-9][0-9][0-9]", "--sort=-v:refname")
+        val tagPattern = Regex("^\\d{4}[a-z]?$")
+        val latestTag = ProcessBuilder("git", "tag", "--list", "[0-9][0-9][0-9][0-9]*", "--sort=-v:refname")
             .directory(project.rootDir)
             .redirectOutput(ProcessBuilder.Redirect.PIPE)
             .redirectError(ProcessBuilder.Redirect.PIPE)
             .start().inputStream.bufferedReader().use { it.readText() }
-            .lineSequence().firstOrNull()?.trim().orEmpty()
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { tagPattern.matches(it) }
+            .orEmpty()
         if (latestTag.isNotEmpty()) {
             val count = ProcessBuilder("git", "rev-list", "--count", "$latestTag..HEAD")
                 .directory(project.rootDir)

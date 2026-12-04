@@ -28,17 +28,25 @@ if(GIT_FOUND)
   # defines DOLPHIN_WC_DESCRIBE using latest 4-digit release tag + diverging commit count
   if(NOT DOLPHIN_WC_DESCRIBE)
     execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-        COMMAND ${GIT_EXECUTABLE} tag --list "[0-9][0-9][0-9][0-9]" --sort=-v:refname
+        COMMAND ${GIT_EXECUTABLE} tag --list "[0-9][0-9][0-9][0-9]*" --sort=-v:refname
         OUTPUT_VARIABLE DOLPHIN_WC_TAGS
         OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_QUIET)
     if(DOLPHIN_WC_TAGS)
-      string(REGEX REPLACE "\n.*" "" DOLPHIN_WC_LATEST_TAG "${DOLPHIN_WC_TAGS}")
-      execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-          COMMAND ${GIT_EXECUTABLE} rev-list --count "${DOLPHIN_WC_LATEST_TAG}..HEAD"
-          OUTPUT_VARIABLE DOLPHIN_WC_COMMITS_SINCE_TAG
-          OUTPUT_STRIP_TRAILING_WHITESPACE
-          ERROR_QUIET)
+      string(REPLACE "\n" ";" DOLPHIN_WC_TAG_LIST "${DOLPHIN_WC_TAGS}")
+      foreach(tag IN LISTS DOLPHIN_WC_TAG_LIST)
+        if(tag MATCHES "^[0-9][0-9][0-9][0-9][a-z]?$")
+          set(DOLPHIN_WC_LATEST_TAG "${tag}")
+          break()
+        endif()
+      endforeach()
+      if(DOLPHIN_WC_LATEST_TAG)
+        execute_process(WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+            COMMAND ${GIT_EXECUTABLE} rev-list --count "${DOLPHIN_WC_LATEST_TAG}..HEAD"
+            OUTPUT_VARIABLE DOLPHIN_WC_COMMITS_SINCE_TAG
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+      endif()
     endif()
     if(DOLPHIN_WC_LATEST_TAG AND NOT "${DOLPHIN_WC_COMMITS_SINCE_TAG}" STREQUAL "")
       set(DOLPHIN_WC_DESCRIBE "${DOLPHIN_WC_LATEST_TAG}-${DOLPHIN_WC_COMMITS_SINCE_TAG}${DOLPHIN_WC_DIRTY}")

@@ -71,6 +71,7 @@ jobs:
           chmod +x gradlew
 
           ./gradlew :app:assembleRelease --no-daemon \
+            -Pdolphin.releaseUpdate=true \
             -Pkeystore="$RUNNER_TEMP/dolphincs-release.p12" \
             -Pstorepass="${{ secrets.KEYSTORE_PASSWORD }}" \
             -Pkeyalias="${{ vars.KEYSTORE_ALIAS }}" \

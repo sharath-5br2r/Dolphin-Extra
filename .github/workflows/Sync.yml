@@ -190,12 +190,12 @@ jobs:
       - name: Compute release version metadata
         id: version_info
         run: |
-          LATEST_TAG=$(git tag --list '[0-9][0-9][0-9][0-9]' --sort=-v:refname | head -n 1)
+          LATEST_TAG=$(git tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n 1)
           if [ -z "$LATEST_TAG" ]; then
-            LATEST_TAG="2609"
+            LATEST_TAG="2609b"
           fi
           COMMIT_COUNT=$(git rev-list --count "${LATEST_TAG}..HEAD")
-          VERSION="v${LATEST_TAG}-${COMMIT_COUNT}"
+          VERSION="${LATEST_TAG}-${COMMIT_COUNT}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "release_tag=$VERSION" >> "$GITHUB_OUTPUT"
           echo "release_name=Dolphin Extra $VERSION" >> "$GITHUB_OUTPUT"

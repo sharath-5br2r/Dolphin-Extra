@@ -76,12 +76,6 @@ Fork contributions: <a href='https://github.com/JoeysRetroHandhelds/DolphinCS'>D
 <a href='https://github.com/shiiion/dolphin'>PrimeHack</a>, and
 <a href='https://github.com/ilyalissoboi/dolphin'>ilyalissoboi/dolphin</a>.
 </p>
-<p>
-Unofficial fork based on
-<a href='https://github.com/dolphin-emu/dolphin'>Dolphin</a>,
-<a href='https://github.com/shiiion/dolphin'>PrimeHack</a> (<a href='https://discord.gg/vdssRDg'>Discord</a>), and
-<a href='https://github.com/Project-Plus-Development-Team/Project-Plus-Dolphin'>Project+ / CloudSync</a>
-
 )")
           .replace(QStringLiteral("%VERSION_STRING%"),
                    QString::fromUtf8(Common::GetScmDescStr().c_str()))

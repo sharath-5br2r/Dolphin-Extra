@@ -16,6 +16,7 @@ namespace UICommon
 struct ForkVersion
 {
   u32 major = 0;
+  char major_suffix = 0;
   u32 fork_revision = 0;
   u32 commits_ahead = 0;
   bool dirty = false;

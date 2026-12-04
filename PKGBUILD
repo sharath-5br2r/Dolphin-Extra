@@ -1,6 +1,6 @@
 # Maintainer: Sharath
 pkgname=dolphin-extra
-pkgver=2609.0
+pkgver=2609b.0
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 arch=('x86_64')
@@ -24,8 +24,8 @@ sha256sums=('SKIP')
 pkgver() {
   cd "$srcdir/Dolphin-Extra"
   local tag count
-  tag=$(git tag --list '[0-9][0-9][0-9][0-9]' --sort=-v:refname | head -n1)
-  tag=${tag:-2609}
+  tag=$(git tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n1)
+  tag=${tag:-2609b}
   count=$(git rev-list --count "$tag..HEAD")
   printf '%s.%s\n' "$tag" "$count"
 }

@@ -31,7 +31,7 @@ sealed interface ReleaseParse {
 object ReleaseJson {
     private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
 
-    fun expectedApkName(tag: String): String = "dolphin-$tag-arm64-v8a.apk"
+    fun expectedApkName(tag: String): String = "dolphin-extra-android-$tag-all.apk"
 
     fun parseDigestSha256(digest: String?): String? {
         if (digest == null || !digest.startsWith("sha256:")) return null

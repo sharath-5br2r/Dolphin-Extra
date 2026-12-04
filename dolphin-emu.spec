@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           dolphin-extra
-Version:        %(t=$(git -C %{_sourcedir} tag --list '[0-9][0-9][0-9][0-9]' --sort=-v:refname | head -n1); echo "${t:-2609}.$(git -C %{_sourcedir} rev-list --count ${t:-2609}..HEAD)")
+Version:        %(t=$(git -C %{_sourcedir} tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n1); echo "${t:-2609b}.$(git -C %{_sourcedir} rev-list --count ${t:-2609b}..HEAD)")
 Release:        1%{?dist}
 Summary:        Dolphin Extra GameCube / Wii / Triforce emulator
 

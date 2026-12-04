@@ -71,15 +71,41 @@ std::optional<ForkVersion> ParseForkVersion(std::string_view desc)
     desc.remove_suffix(6);
   }
 
+  if ((desc.starts_with('v') || desc.starts_with('V')) && desc.size() > 1 &&
+      desc[1] >= '0' && desc[1] <= '9')
+  {
+    desc.remove_prefix(1);
+  }
+
+  auto parse_major = [&v](std::string_view s) -> bool {
+    if (!s.empty() && s.back() >= 'a' && s.back() <= 'z')
+    {
+      v.major_suffix = s.back();
+      s.remove_suffix(1);
+    }
+    return ParseU32(s, &v.major);
+  };
+
   constexpr std::string_view kForkToken = "-fork-";
   const size_t fork_pos = desc.find(kForkToken);
-  if (fork_pos == std::string_view::npos)
-    return std::nullopt;
+  size_t rev_start = 0;
+  if (fork_pos != std::string_view::npos)
+  {
+    if (!parse_major(desc.substr(0, fork_pos)))
+      return std::nullopt;
+    rev_start = fork_pos + kForkToken.size();
+  }
+  else
+  {
+    const size_t major_dash = desc.find('-');
+    if (major_dash == std::string_view::npos)
+      return std::nullopt;
+    if (!parse_major(desc.substr(0, major_dash)))
+      return std::nullopt;
+    rev_start = major_dash + 1;
+  }
 
-  if (!ParseU32(desc.substr(0, fork_pos), &v.major))
-    return std::nullopt;
-
-  const std::string_view tail = desc.substr(fork_pos + kForkToken.size());
+  const std::string_view tail = desc.substr(rev_start);
   const size_t dash = tail.find('-');
   if (dash == std::string_view::npos)
   {
@@ -105,11 +131,20 @@ bool IsForkReleaseNewer(std::string_view current_desc, std::string_view candidat
     return false;
   if (cand->major != cur->major)
     return cand->major > cur->major;
+  if (cand->major_suffix != cur->major_suffix)
+    return cand->major_suffix > cur->major_suffix;
   return cand->fork_revision > cur->fork_revision;
 }
 
 std::string ExpectedReleaseAssetName(std::string_view tag, std::string_view platform_suffix)
 {
+  const size_t dash = platform_suffix.find('-');
+  if (dash != std::string_view::npos)
+  {
+    const std::string_view platform = platform_suffix.substr(0, dash);
+    const std::string_view rest = platform_suffix.substr(dash + 1);
+    return fmt::format("dolphin-extra-{}-{}-{}", platform, tag, rest);
+  }
   return fmt::format("dolphin-extra-{}-{}", tag, platform_suffix);
 }
 
