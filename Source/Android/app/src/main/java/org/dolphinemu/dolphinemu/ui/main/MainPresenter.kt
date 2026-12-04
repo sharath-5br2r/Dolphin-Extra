@@ -199,13 +199,14 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
                 ThreadUtil.runOnThreadAndShowResult(
                     activity,
                     R.string.wii_repair_channels_running,
-                    0
-                ) {
-                    activity.getString(
-                        if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
-                        else R.string.wii_repair_channels_failure
-                    )
-                }
+                    0,
+                    {
+                        activity.getString(
+                            if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                            else R.string.wii_repair_channels_failure
+                        )
+                    }
+                )
             }
             true
         }

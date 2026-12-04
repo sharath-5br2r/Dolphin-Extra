@@ -1082,15 +1082,16 @@ class SettingsFragmentPresenter(
                 0,
                 false
             ) {
-                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).ifBlank { "Dropbox" }
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.ifBlank { "Dropbox" }
                 ThreadUtil.runOnThreadAndShowResult(
                     fragmentView.fragmentActivity,
                     R.string.cloud_sync_testing,
-                    0
-                ) {
-                    val err = NativeLibrary.TestRcloneRemote(remote)
-                    if (err.isEmpty()) context.getString(R.string.cloud_sync_connected) else err
-                }
+                    0,
+                    {
+                        val err = NativeLibrary.TestRcloneRemote(remote)
+                        if (err.isEmpty()) context.getString(R.string.cloud_sync_connected) else err
+                    }
+                )
             }
         )
         sl.add(
@@ -1102,15 +1103,16 @@ class SettingsFragmentPresenter(
                 0,
                 false
             ) {
-                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).ifBlank { "Dropbox" }
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.ifBlank { "Dropbox" }
                 ThreadUtil.runOnThreadAndShowResult(
                     fragmentView.fragmentActivity,
                     R.string.cloud_sync_reconnecting,
-                    0
-                ) {
-                    val err = NativeLibrary.ReconnectRcloneRemote(remote)
-                    if (err.isEmpty()) context.getString(R.string.cloud_sync_reconnected) else err
-                }
+                    0,
+                    {
+                        val err = NativeLibrary.ReconnectRcloneRemote(remote)
+                        if (err.isEmpty()) context.getString(R.string.cloud_sync_reconnected) else err
+                    }
+                )
             }
         )
         sl.add(
@@ -1129,7 +1131,7 @@ class SettingsFragmentPresenter(
 
     private fun showEditCloudRemoteDialog() {
         val activity = fragmentView.fragmentActivity
-        val oldName = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).trim()
+        val oldName = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.trim()
         if (oldName.isEmpty()) {
             Toast.makeText(activity, R.string.cloud_sync_remote, Toast.LENGTH_SHORT).show()
             return
@@ -1196,13 +1198,15 @@ class SettingsFragmentPresenter(
                 }
                 if (NativeLibrary.SaveRcloneRemoteConfig(oldName, newName, newType, jsonOpts.toString())) {
                     StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, newName)
-                    fragmentView.notifyAllSettingsChanged()
+                    fragmentView.onSettingChanged()
+                    loadSettingsList()
                 }
             }
             .setNeutralButton(R.string.cloud_sync_delete_remote) { _, _ ->
                 if (NativeLibrary.DeleteRcloneRemote(oldName)) {
                     StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, "")
-                    fragmentView.notifyAllSettingsChanged()
+                    fragmentView.onSettingChanged()
+                    loadSettingsList()
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -1348,13 +1352,14 @@ class SettingsFragmentPresenter(
                 ThreadUtil.runOnThreadAndShowResult(
                     fragmentView.fragmentActivity,
                     R.string.wii_repair_channels_running,
-                    0
-                ) {
-                    context.resources.getString(
-                        if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
-                        else R.string.wii_repair_channels_failure
-                    )
-                }
+                    0,
+                    {
+                        context.resources.getString(
+                            if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                            else R.string.wii_repair_channels_failure
+                        )
+                    }
+                )
             })
 
         sl.add(HeaderSetting(context, R.string.wii_wiimote_settings, 0))
