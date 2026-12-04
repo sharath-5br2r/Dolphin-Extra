@@ -23,6 +23,8 @@ extern char** environ;
 #endif
 
 #include "Common/DynamicLibrary.h"
+#include <picojson.h>
+
 #include "Common/FileUtil.h"
 #include "Common/StringUtil.h"
 #include "Core/Config/MainSettings.h"
@@ -95,9 +97,15 @@ static bool EnsureLibrcloneLoaded()
 
 std::optional<std::string> RcloneRPC(const std::string& method, const std::string& json_input)
 {
+  return RcloneRPCWithError(method, json_input, nullptr);
+}
+
+std::optional<std::string> RcloneRPCWithError(const std::string& method,
+                                              const std::string& json_input,
+                                              std::string* error_out)
+{
   std::lock_guard<std::mutex> lock(s_librclone_mutex);
 
-  // Directly invoke via in-process librclone
   if (EnsureLibrcloneLoaded() && s_rclone_rpc)
   {
     std::string in = json_input.empty() ? "{}" : json_input;
@@ -113,9 +121,70 @@ std::optional<std::string> RcloneRPC(const std::string& method, const std::strin
 
       if (res.Status == 200 || res.Status == 0)
         return out;
+
+      if (error_out)
+      {
+        picojson::value val;
+        if (picojson::parse(val, out).empty() && val.is<picojson::object>())
+        {
+          const auto& obj = val.get<picojson::object>();
+          if (const auto it = obj.find("error"); it != obj.end() && it->second.is<std::string>())
+          {
+            *error_out = it->second.get<std::string>();
+            return std::nullopt;
+          }
+        }
+        *error_out = out;
+      }
+      return std::nullopt;
     }
   }
 
+  if (error_out)
+    *error_out = "librclone is not available in this build.";
   return std::nullopt;
+}
+
+bool ReconnectRcloneRemote(const std::string& remote_name, std::string* error_out)
+{
+  picojson::object params;
+  params["config_refresh_token"] = picojson::value(std::string("true"));
+  params["config_is_local"] = picojson::value(std::string("true"));
+
+  picojson::object opt;
+  opt["nonInteractive"] = picojson::value(false);
+  opt["noOutput"] = picojson::value(true);
+
+  picojson::object input;
+  input["name"] = picojson::value(remote_name);
+  input["parameters"] = picojson::value(params);
+  input["opt"] = picojson::value(opt);
+
+  return RcloneRPCWithError("config/update", picojson::value(input).serialize(), error_out)
+      .has_value();
+}
+
+bool TestRcloneRemote(const std::string& remote_name, std::string* error_out)
+{
+  picojson::object input;
+  input["fs"] = picojson::value(remote_name + ":");
+  const std::string serialized = picojson::value(input).serialize();
+
+  std::string err;
+  if (RcloneRPCWithError("operations/about", serialized, &err).has_value())
+    return true;
+
+  // Some backends do not support operations/about; fall back to operations/list.
+  picojson::object list_in;
+  list_in["fs"] = picojson::value(remote_name + ":");
+  list_in["remote"] = picojson::value(std::string(""));
+  std::string list_err;
+  if (RcloneRPCWithError("operations/list", picojson::value(list_in).serialize(), &list_err)
+          .has_value())
+    return true;
+
+  if (error_out)
+    *error_out = !err.empty() ? err : list_err;
+  return false;
 }
 }  // namespace Memcard

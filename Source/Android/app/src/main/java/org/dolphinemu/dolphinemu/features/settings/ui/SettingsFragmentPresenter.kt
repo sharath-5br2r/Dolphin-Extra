@@ -11,9 +11,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.text.InputType
 import android.text.TextUtils
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import android.widget.Toast
+import org.json.JSONObject
 import androidx.appcompat.app.AppCompatActivity
 import androidx.collection.ArraySet
 import kotlinx.coroutines.CoroutineScope
@@ -1067,6 +1073,140 @@ class SettingsFragmentPresenter(
                 R.string.cloud_sync_config_file_description
             )
         )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_test_connection,
+                R.string.cloud_sync_test_connection_description,
+                0,
+                0,
+                false
+            ) {
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).ifBlank { "Dropbox" }
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.cloud_sync_testing,
+                    0
+                ) {
+                    val err = NativeLibrary.TestRcloneRemote(remote)
+                    if (err.isEmpty()) context.getString(R.string.cloud_sync_connected) else err
+                }
+            }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_reconnect,
+                R.string.cloud_sync_reconnect_description,
+                0,
+                0,
+                false
+            ) {
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).ifBlank { "Dropbox" }
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.cloud_sync_reconnecting,
+                    0
+                ) {
+                    val err = NativeLibrary.ReconnectRcloneRemote(remote)
+                    if (err.isEmpty()) context.getString(R.string.cloud_sync_reconnected) else err
+                }
+            }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_edit_remote,
+                R.string.cloud_sync_edit_remote_description,
+                0,
+                0,
+                false
+            ) {
+                showEditCloudRemoteDialog()
+            }
+        )
+    }
+
+    private fun showEditCloudRemoteDialog() {
+        val activity = fragmentView.fragmentActivity
+        val oldName = StringSetting.MAIN_CLOUDSYNC_REMOTE.getString(settings!!).trim()
+        if (oldName.isEmpty()) {
+            Toast.makeText(activity, R.string.cloud_sync_remote, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val rawJson = NativeLibrary.GetRcloneRemoteConfig(oldName)
+        var initialType = ""
+        val linesBuilder = StringBuilder()
+        if (rawJson.isNotEmpty()) {
+            try {
+                val obj = JSONObject(rawJson)
+                initialType = obj.optString("type", "")
+                val opts = obj.optJSONObject("options")
+                if (opts != null) {
+                    val keys = opts.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        linesBuilder.append(k).append(" = ").append(opts.optString(k, "")).append('\n')
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * activity.resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val nameLabel = TextView(activity).apply { text = "Remote Name" }
+        val nameEdit = EditText(activity).apply { setText(oldName) }
+        val typeLabel = TextView(activity).apply { text = "Provider Type (e.g. drive, dropbox, s3)" }
+        val typeEdit = EditText(activity).apply { setText(initialType) }
+        val optsLabel = TextView(activity).apply { text = "Options (key = value per line)" }
+        val optsEdit = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 5
+            setText(linesBuilder.toString().trimEnd())
+        }
+        container.addView(nameLabel)
+        container.addView(nameEdit)
+        container.addView(typeLabel)
+        container.addView(typeEdit)
+        container.addView(optsLabel)
+        container.addView(optsEdit)
+
+        val scroll = ScrollView(activity).apply { addView(container) }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.getString(R.string.cloud_sync_edit_remote) + ": $oldName")
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newName = nameEdit.text.toString().trim()
+                val newType = typeEdit.text.toString().trim()
+                val jsonOpts = JSONObject()
+                optsEdit.text.toString().lineSequence().forEach { line ->
+                    val idx = line.indexOf('=')
+                    if (idx > 0) {
+                        val k = line.substring(0, idx).trim()
+                        val v = line.substring(idx + 1).trim()
+                        if (k.isNotEmpty() && k != "type") {
+                            jsonOpts.put(k, v)
+                        }
+                    }
+                }
+                if (NativeLibrary.SaveRcloneRemoteConfig(oldName, newName, newType, jsonOpts.toString())) {
+                    StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, newName)
+                    fragmentView.notifyAllSettingsChanged()
+                }
+            }
+            .setNeutralButton(R.string.cloud_sync_delete_remote) { _, _ ->
+                if (NativeLibrary.DeleteRcloneRemote(oldName)) {
+                    StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, "")
+                    fragmentView.notifyAllSettingsChanged()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun addWiiSettings(sl: ArrayList<SettingsItem>) {

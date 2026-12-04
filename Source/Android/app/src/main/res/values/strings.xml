@@ -116,6 +116,17 @@
     <string name="cloud_sync_remote_folder_description">Folder name on the cloud remote where saves are stored.</string>
     <string name="cloud_sync_config_file">rclone Configuration File</string>
     <string name="cloud_sync_config_file_description">Custom path to an rclone.conf file. Leave empty to use default sandboxed storage.</string>
+    <string name="cloud_sync_test_connection">Test Connection</string>
+    <string name="cloud_sync_test_connection_description">Verify connectivity and OAuth token for the selected rclone remote.</string>
+    <string name="cloud_sync_testing">Testing cloud connection…</string>
+    <string name="cloud_sync_connected">Connected successfully!</string>
+    <string name="cloud_sync_reconnect">Authorize / Reconnect (OAuth)</string>
+    <string name="cloud_sync_reconnect_description">Run OAuth sign-in for the selected remote (fixes empty token errors).</string>
+    <string name="cloud_sync_reconnecting">Waiting for OAuth authorization…</string>
+    <string name="cloud_sync_reconnected">Remote authorized successfully.</string>
+    <string name="cloud_sync_edit_remote">Edit Remote Options</string>
+    <string name="cloud_sync_edit_remote_description">Edit name, provider type, and rclone.conf options for the selected remote.</string>
+    <string name="cloud_sync_delete_remote">Delete Remote</string>
     <string name="gamecube_submenu">GameCube</string>
     <string name="ipl_settings">IPL Settings</string>
     <string name="skip_main_menu">Skip Main Menu</string>

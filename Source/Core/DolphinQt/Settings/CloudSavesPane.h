@@ -27,6 +27,7 @@ private:
   void OpenRemoteWizard();
   void EditRemote();
   void DeleteRemote();
+  void ReconnectRemote(const QString& remote_name = {});
   void BrowseConfigFile();
 
   struct ProviderOption
@@ -66,5 +67,6 @@ private:
   QPushButton* m_edit_remote_button;
   QPushButton* m_delete_remote_button;
   QPushButton* m_check_button;
+  QPushButton* m_reconnect_button;
   QString m_previous_remote_folder;
 };

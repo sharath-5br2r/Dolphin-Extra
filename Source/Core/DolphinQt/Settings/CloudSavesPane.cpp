@@ -167,6 +167,11 @@ CloudSavesPane::CloudSavesPane()
   m_check_button = new QPushButton(tr("Test Connection"));
   connect(m_check_button, &QPushButton::clicked, this, &CloudSavesPane::RunCheck);
   check_h_layout->addWidget(m_check_button);
+
+  m_reconnect_button = new QPushButton(tr("Authorize / Reconnect (OAuth)"));
+  connect(m_reconnect_button, &QPushButton::clicked, this, [this] { ReconnectRemote(); });
+  check_h_layout->addWidget(m_reconnect_button);
+
   check_h_layout->addStretch(1);
   status_layout->addLayout(check_h_layout);
 
@@ -745,8 +750,19 @@ void CloudSavesPane::EditRemote()
   connect(add_option_btn, &QPushButton::clicked, &dialog,
           [&add_row]() { add_row(QString(), QString()); });
 
+  auto* const auth_btn = new QPushButton(tr("Authorize / Reconnect (OAuth)"), &dialog);
+  connect(auth_btn, &QPushButton::clicked, &dialog, [this, &dialog, &name_edit]() {
+    const QString target = name_edit->text().trimmed();
+    if (!target.isEmpty())
+    {
+      dialog.reject();
+      ReconnectRemote(target);
+    }
+  });
+
   auto* const bottom_layout = new QHBoxLayout;
   bottom_layout->addWidget(add_option_btn);
+  bottom_layout->addWidget(auth_btn);
   bottom_layout->addStretch(1);
 
   auto* const save_btn = new QPushButton(tr("Save"), &dialog);
@@ -869,17 +885,14 @@ void CloudSavesPane::RunCheck()
   m_check_button->setEnabled(false);
 
   // Run in background thread so network timeouts or librclone RPC don't hang the GUI thread
-  std::thread([this, remote_target] {
-    picojson::object about_in;
-    about_in["fs"] = picojson::value(remote_target.toStdString());
-    const std::string about_str = picojson::value(about_in).serialize();
+  std::thread([this, remote, remote_target] {
+    std::string err;
+    const bool ok = Memcard::TestRcloneRemote(remote.toStdString(), &err);
+    const auto ver_res = ok ? std::nullopt : Memcard::RcloneRPC("core/version", "{}");
 
-    const auto res = Memcard::RcloneRPC("operations/about", about_str);
-    const auto ver_res = res ? std::nullopt : Memcard::RcloneRPC("core/version", "{}");
-
-    QMetaObject::invokeMethod(this, [this, res, ver_res, remote_target] {
+    QMetaObject::invokeMethod(this, [this, ok, err, ver_res, remote_target] {
       m_check_button->setEnabled(true);
-      if (res)
+      if (ok)
       {
         m_status_label->setText(
             tr("<font color=\"green\"><b>Connected successfully!</b></font><br>"
@@ -888,14 +901,66 @@ void CloudSavesPane::RunCheck()
       }
       else if (ver_res)
       {
-        m_status_label->setText(
-            tr("Remote <b>%1</b> could not be accessed or is not configured.<br><br>"
-               "Click <b>New Remote Wizard...</b> to configure it.")
-                .arg(remote_target));
+        const QString qerr = QString::fromStdString(err).toHtmlEscaped();
+        if (err.find("empty token") != std::string::npos ||
+            err.find("reconnect") != std::string::npos ||
+            err.find("oauth") != std::string::npos)
+        {
+          m_status_label->setText(
+              tr("<font color=\"#c62828\"><b>Authorization required for %1</b></font><br>"
+                 "%2<br><br>"
+                 "Click <b>Authorize / Reconnect (OAuth)</b> below to sign in via browser.")
+                  .arg(remote_target, qerr));
+        }
+        else
+        {
+          m_status_label->setText(
+              tr("Remote <b>%1</b> could not be accessed:<br>%2<br><br>"
+                 "Click <b>New Remote Wizard...</b> or <b>Edit Remote...</b> to configure it.")
+                  .arg(remote_target, qerr));
+        }
       }
       else
       {
         m_status_label->setText(tr("<b>rclone</b> is not available in this build."));
+      }
+    });
+  }).detach();
+}
+
+void CloudSavesPane::ReconnectRemote(const QString& remote_name)
+{
+  const QString remote = (remote_name.isEmpty() ? m_remote_combo->currentText() : remote_name).trimmed();
+  if (remote.isEmpty())
+  {
+    QMessageBox::warning(this, tr("Authorize Remote"), tr("Please select or enter a remote name."));
+    return;
+  }
+
+  m_status_label->setText(
+      tr("Waiting for OAuth authorization for <b>%1</b> in your browser...").arg(remote));
+  m_check_button->setEnabled(false);
+  m_reconnect_button->setEnabled(false);
+
+  std::thread([this, remote] {
+    std::string err;
+    const bool ok = Memcard::ReconnectRcloneRemote(remote.toStdString(), &err);
+    QMetaObject::invokeMethod(this, [this, ok, err, remote] {
+      m_check_button->setEnabled(true);
+      m_reconnect_button->setEnabled(true);
+      if (ok)
+      {
+        RefreshRemotesList();
+        RunCheck();
+        QMessageBox::information(
+            this, tr("Remote Authorized"),
+            tr("Successfully authorized remote \"%1\".").arg(remote));
+      }
+      else
+      {
+        m_status_label->setText(
+            tr("<font color=\"#c62828\"><b>Authorization failed for %1:</b></font><br>%2")
+                .arg(remote, QString::fromStdString(err).toHtmlEscaped()));
       }
     });
   }).detach();
