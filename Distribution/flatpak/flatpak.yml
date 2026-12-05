@@ -132,6 +132,25 @@ modules:
     cleanup:
       - /share/locale
 
+  # Build cubeb as a Flatpak module so CMake does not fetch it from the network.
+  - name: cubeb
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=OFF
+      - -DBUILD_TESTS=OFF
+      - -DBUILD_TOOLS=OFF
+      - -DBUILD_RUST_LIBS=OFF
+      - -DUSE_AAUDIO=OFF
+      - -DUSE_SANITIZERS=OFF
+      - -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON
+    sources:
+      - type: git
+        url: https://github.com/mozilla/cubeb.git
+        commit: dcd7cddafa4b95776cf5d117549ad58e17f23764
+      - type: patch
+        path: ../../Externals/cubeb/cubeb.patch
+
   - name: dolphin-emu
     buildsystem: cmake-ninja
     config-opts:
@@ -139,6 +158,7 @@ modules:
       - -DENABLE_ALSA=OFF
       - -DENABLE_SDL=ON
       - -DENABLE_EVDEV=ON
+      - -DUSE_SYSTEM_CUBEB=ON
       - -DMZ_PPMD=OFF
       - -DDISTRIBUTOR=Dolphin Emulator Project
       - -DCPACK_PACKAGE_CONTACT=Dolphin Emulator Project
