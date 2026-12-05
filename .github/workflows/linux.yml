@@ -154,7 +154,7 @@ jobs:
           cmake --install /tmp/Kvantum/build
 
           for kf_repo in extra-cmake-modules; do
-            git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
+            git clone --depth 1 --branch v6.20.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
             cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX=/tmp/kf6-prefix \
@@ -179,7 +179,7 @@ jobs:
             kdbusaddons kauth kcrash solid kservice kcolorscheme kcompletion kitemviews \
             kconfigwidgets kiconthemes knotifications kjobwidgets kbookmarks kio \
             kglobalaccel kxmlgui kcmutils; do
-            git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
+            git clone --depth 1 --branch v6.20.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
             kf_extra_opts=()
             if [ "$kf_repo" = kguiaddons ]; then
               # Wayland support is unnecessary for the style bundle and requires Qt6::GuiPrivate.
@@ -198,7 +198,7 @@ jobs:
             cmake --install "/tmp/kf6/${kf_repo}/build"
           done
 
-          git clone --depth 1 --branch v6.1.5 https://github.com/KDE/breeze.git /tmp/breeze
+          git clone --depth 1 --branch v6.5.6 https://github.com/KDE/breeze.git /tmp/breeze
           cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \

@@ -174,7 +174,7 @@ void Settings::ApplyStyle()
 {
   const StyleType style_type = GetStyleType();
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   // Clear a previously forced scheme before asking the platform what System currently means.
   if (style_type == StyleType::System || style_type == StyleType::User)
     qApp->styleHints()->setColorScheme(Qt::ColorScheme::Unknown);
@@ -212,7 +212,7 @@ void Settings::ApplyStyle()
 
   qApp->setPalette(palette);
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
   if (definition.color_scheme != Qt::ColorScheme::Unknown)
     qApp->styleHints()->setColorScheme(definition.color_scheme);
 #endif

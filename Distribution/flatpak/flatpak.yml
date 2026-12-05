@@ -1,7 +1,7 @@
 app-id: org.DolphinEmu.dolphin-emu
 branch: master
 runtime: org.kde.Platform
-runtime-version: 6.7
+runtime-version: '6.11'
 sdk: org.kde.Sdk
 command: dolphin-emu-wrapper.sh
 rename-icon: dolphin-emu
