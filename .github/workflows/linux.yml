@@ -92,14 +92,13 @@ jobs:
           check-latest: true
 
       - name: Install Qt 6.12
-        uses: jurplel/install-qt-action@v4
+        uses: sharath-5br2r/install-qt-action@master
         with:
           version: '6.12.*'
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
           modules: 'qtdeclarative qt5compat'
-          aqtversion: 'master'
           set-env: true
 
       - name: Install latest Clang

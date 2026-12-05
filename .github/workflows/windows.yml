@@ -83,13 +83,12 @@ jobs:
           key: ccache-windows-${{ matrix.arch }}-${{ runner.os }}
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: sharath-5br2r/install-qt-action@master
         with:
           version: '6.12.*'
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
           extra: '--autodesktop'
-          aqtversion: 'master'
           set-env: true
 
       - uses: libsdl-org/setup-sdl@v1

@@ -46,13 +46,12 @@ jobs:
           brew install ccache ninja gnu-sed libspng || (brew update && brew install ccache ninja gnu-sed libspng)
 
       - name: Install Qt (macOS)
-        uses: jurplel/install-qt-action@v4
+        uses: sharath-5br2r/install-qt-action@master
         with:
           version: '6.12.*'
           host: 'mac'
           target: 'desktop'
           arch: 'clang_64'
-          aqtversion: 'master'
 
       - uses: libsdl-org/setup-sdl@v1
         id: sdl
