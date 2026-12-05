@@ -5,6 +5,8 @@
 
 #include <array>
 #include <memory>
+#include <span>
+#include <utility>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -21,6 +23,7 @@
 #include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
 #include "DolphinQt/Config/Binder/SharedSettings.h"
 #include "DolphinQt/Config/GameConfigWidget.h"
+#include "DolphinQt/Config/Graphics/ColorCorrectionConfigWindow.h"
 #include "DolphinQt/Config/Graphics/GraphicsPane.h"
 #include "DolphinQt/Config/Graphics/ShaderPackDownloadDialog.h"
 #include "DolphinQt/Config/Graphics/ShaderParametersDialog.h"
@@ -177,6 +180,20 @@ void EnhancementsWidget::BindSettings()
   m_ui->textureFilteringComboBox->setEnabled(
       ConfigWidget::Logic::ReadValue(Config::GFX_HACK_FAST_TEXTURE_SAMPLING, m_game_layer));
 
+  const std::array<std::pair<QString, OutputResamplingMode>, 7> output_resampling_options{{
+      {tr("Default"), OutputResamplingMode::Default},
+      {tr("Bilinear"), OutputResamplingMode::Bilinear},
+      {tr("Bicubic: B-Spline"), OutputResamplingMode::BSpline},
+      {tr("Bicubic: Mitchell-Netravali"), OutputResamplingMode::MitchellNetravali},
+      {tr("Bicubic: Catmull-Rom"), OutputResamplingMode::CatmullRom},
+      {tr("Sharp Bilinear"), OutputResamplingMode::SharpBilinear},
+      {tr("Area Sampling"), OutputResamplingMode::AreaSampling},
+  }};
+  ConfigWidget::BindMapped(m_ui->outputResamplingComboBox, Config::GFX_ENHANCE_OUTPUT_RESAMPLING,
+                           std::span<const std::pair<QString, OutputResamplingMode>>{
+                               output_resampling_options},
+                           m_game_layer);
+
   ConfigWidget::BindCatalog(m_ui->postProcessingPresetLineEdit, Config::GFX_ENHANCE_POST_SHADER,
                             m_game_layer);
   ConfigWidget::Bind(m_ui->scaledEfbCopyCheckBox, Config::GFX_HACK_COPY_EFB_SCALED, m_game_layer);
@@ -247,6 +264,8 @@ void EnhancementsWidget::ConnectWidgets()
           &EnhancementsWidget::ClearShaderPreset);
   connect(m_ui->postProcessingParametersButton, &QPushButton::clicked, this,
           &EnhancementsWidget::EditShaderParameters);
+  connect(m_ui->colorCorrectionButton, &QPushButton::clicked, this,
+          &EnhancementsWidget::ConfigureColorCorrection);
 
   // Parameters… needs a preset, and the field is what every path that changes one goes through:
   // the picker, Clear, and the right-click that drops a game override (the binder refresh calls
@@ -382,6 +401,8 @@ void EnhancementsWidget::OnBackendChanged()
       supports_postprocessing ?
           QString{} :
           tr("%1 doesn't support this feature.").arg(tr(g_video_backend->GetDisplayName().c_str()));
+  m_ui->outputResamplingComboBox->setEnabled(supports_postprocessing);
+  m_ui->colorCorrectionButton->setEnabled(supports_postprocessing);
   for (QWidget* const widget : {static_cast<QWidget*>(m_ui->postProcessingPresetLineEdit),
                                 static_cast<QWidget*>(m_ui->postProcessingBrowseButton),
                                 static_cast<QWidget*>(m_ui->postProcessingClearButton),
@@ -471,6 +492,12 @@ void EnhancementsWidget::AddDescriptions()
       "of the game's textures and might cause issues in a small number of games.<br><br>This "
       "setting is disabled when Manual Texture Sampling is enabled.<br><br>"
       "<dolphin_emphasis>If unsure, select 'Default'.</dolphin_emphasis>");
+  static const char TR_OUTPUT_RESAMPLING_DESCRIPTION[] =
+      QT_TR_NOOP("Selects how the game output is scaled to the window resolution. This value is "
+                 "retained in configuration files, but is not currently applied by the renderer.");
+  static const char TR_COLOR_CORRECTION_DESCRIPTION[] =
+      QT_TR_NOOP("Configures color-space and gamma settings. These values are retained in "
+                 "configuration files, but are not currently applied by the renderer.");
   static const char TR_POSTPROCESSING_DESCRIPTION[] = QT_TR_NOOP(
       "Applies a post-processing effect after rendering a frame.<br><br />Opens a searchable tree "
       "of the presets found in the Shaders folders. Use Clear to apply no effect at all.<br><br "
@@ -556,6 +583,10 @@ void EnhancementsWidget::AddDescriptions()
                                tr(TR_ANTIALIAS_DESCRIPTION));
   ConfigWidget::SetDescription(m_ui->textureFilteringComboBox, tr("Texture Filtering"),
                                tr(TR_FORCE_TEXTURE_FILTERING_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->outputResamplingComboBox, tr("Output Resampling"),
+                               tr(TR_OUTPUT_RESAMPLING_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->colorCorrectionButton, tr("Color Correction"),
+                               tr(TR_COLOR_CORRECTION_DESCRIPTION));
 
   // The description hangs off Browse… rather than the field: the field is read-only, so the button
   // is what a user hovers to find out what the row does.
@@ -611,5 +642,11 @@ void EnhancementsWidget::AddDescriptions()
 void EnhancementsWidget::OpenShaderPackDownloadDialog()
 {
   ShaderPackDownloadDialog dialog(this);
+  dialog.exec();
+}
+
+void EnhancementsWidget::ConfigureColorCorrection()
+{
+  ColorCorrectionConfigWindow dialog(this);
   dialog.exec();
 }

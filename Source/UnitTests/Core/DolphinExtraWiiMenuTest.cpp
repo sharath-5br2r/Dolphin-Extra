@@ -14,7 +14,6 @@
 #include "Core/WiiBanner.h"
 #include "Core/WiiForwarder.h"
 #include "Core/WiiMenuBannerHeap.h"
-#include "UICommon/ForkProfile.h"
 #include "UICommon/ForkRelease.h"
 #include "UICommon/GameFile.h"
 
@@ -484,49 +483,6 @@ TEST_F(DolphinExtraWiiMenuTest, InstallsMarioParty9WithACompatibleIconAndRejects
   EXPECT_EQ(WiiForwarder::CountVisibleChannels(), 1u);
 }
 
-TEST_F(DolphinExtraWiiMenuTest, ImportsSettingsLibraryAndSavesOnceWithoutChangingSource)
-{
-  const auto original = m_path + "/original";
-  const auto fork = m_path + "/fork";
-  const std::string config = "[General]\nISOPaths = 1\nISOPath0 = D:/My Games\n"
-                             "[Core]\nCPUThread = False\n[AutoUpdate]\nUpdateTrack = dev\n";
-  Write(original + "/Config/Dolphin.ini", config);
-  Write(original + "/Config/GFX.ini", "[Settings]\nInternalResolution = 3\n");
-  Write(original + "/Wii/title/save.bin", "saved game");
-  std::string error;
-  EXPECT_EQ(UICommon::PrepareForkProfile(original, fork, &error),
-            UICommon::ForkProfileResult::Imported)
-      << error;
-  Common::IniFile imported;
-  ASSERT_TRUE(imported.Load(fork + "/Config/Dolphin.ini"));
-  std::string path, track;
-  EXPECT_TRUE(imported.GetIfExists("General", "ISOPath0", &path));
-  EXPECT_EQ(path, "D:/My Games");
-  EXPECT_TRUE(imported.GetIfExists("AutoUpdate", "UpdateTrack", &track));
-  EXPECT_EQ(track, "fork");
-  EXPECT_TRUE(File::Exists(fork + "/Config/GFX.ini"));
-  EXPECT_TRUE(File::Exists(fork + "/Wii/title/save.bin"));
-  Write(fork + "/Config/GFX.ini", "custom fork setting");
-  EXPECT_EQ(UICommon::PrepareForkProfile(original, fork, &error),
-            UICommon::ForkProfileResult::Existing);
-  std::string unchanged;
-  ASSERT_TRUE(File::ReadFileToString(original + "/Config/Dolphin.ini", unchanged));
-  EXPECT_EQ(unchanged, config);
-  ASSERT_TRUE(File::ReadFileToString(fork + "/Config/GFX.ini", unchanged));
-  EXPECT_EQ(unchanged, "custom fork setting");
-}
-
-TEST_F(DolphinExtraWiiMenuTest, StartsFreshWithoutDolphinAndDoesNotReuseFailedImport)
-{
-  std::string error;
-  EXPECT_EQ(UICommon::PrepareForkProfile(m_path + "/absent", m_path + "/fresh", &error),
-            UICommon::ForkProfileResult::Fresh);
-  Write(m_path + "/bad.importing/incomplete", "incomplete");
-  EXPECT_EQ(UICommon::PrepareForkProfile(m_path + "/absent", m_path + "/bad", &error),
-            UICommon::ForkProfileResult::Failed);
-  EXPECT_FALSE(File::Exists(m_path + "/bad"));
-}
-
 TEST(DolphinExtraRelease, AcceptsOnlyStableReleasesFromTheFork)
 {
   const std::string valid =
@@ -543,24 +499,6 @@ TEST(DolphinExtraRelease, AcceptsOnlyStableReleasesFromTheFork)
   changed = valid;
   changed.replace(changed.find("sharath-5br2r"), 13, "dolphin-emu");
   EXPECT_FALSE(UICommon::ParseForkRelease(changed));
-}
-
-TEST_F(DolphinExtraWiiMenuTest, ImportsIntoUnicodePathAndCopiesCustomNand)
-{
-  const auto source = m_path + "/unicode-source";
-  const auto target = m_path + "/fork-\xc3\xa9";
-  const auto nand = m_path + "/external-nand";
-  Write(nand + "/save.dat", "precious save");
-  Write(source + "/Config/Dolphin.ini", "[General]\nNANDRootPath = " + nand + "\n");
-  std::string error;
-  ASSERT_EQ(UICommon::PrepareForkProfile(source, target, &error),
-            UICommon::ForkProfileResult::Imported)
-      << error;
-  EXPECT_TRUE(File::Exists(target + "/Wii/save.dat"));
-  EXPECT_TRUE(File::Exists(nand + "/save.dat"));
-  Common::IniFile ini;
-  ASSERT_TRUE(ini.Load(target + "/Config/Dolphin.ini"));
-  EXPECT_FALSE(ini.Exists("General", "NANDRootPath"));
 }
 
 TEST_F(DolphinExtraWiiMenuTest, RejectsSystemTitleKeysInForwarderMapping)

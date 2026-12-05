@@ -55,6 +55,7 @@ private:
   void UpdateParametersButtonState();
   void ShaderChanged();
 
+  void ConfigureColorCorrection();
   void OpenShaderPackDownloadDialog();
 
   std::unique_ptr<Ui::EnhancementsWidget> m_ui;

@@ -225,6 +225,8 @@ add_executable(dolphin-emu
   Config/Graphics/AdvancedWidget.cpp
   Config/Graphics/AdvancedWidget.h
   Config/Graphics/AdvancedWidget.ui
+  Config/Graphics/ColorCorrectionConfigWindow.cpp
+  Config/Graphics/ColorCorrectionConfigWindow.h
   Config/Graphics/EnhancementsWidget.cpp
   Config/Graphics/EnhancementsWidget.h
   Config/Graphics/EnhancementsWidget.ui

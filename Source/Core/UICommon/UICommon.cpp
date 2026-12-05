@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "UICommon/UICommon.h"
-#include <stdexcept>
-#include "UICommon/ForkProfile.h"
 
 #include <algorithm>
 #include <clocale>
@@ -476,16 +474,6 @@ void SetUserDirectory(std::string custom_path)
       }
     }
 #endif
-  }
-#endif
-#ifdef _WIN32
-  if (!local && appdata_found)
-  {
-    const std::string fork_path = TStrToUTF8(appdata.get()) + DIR_SEP "Dolphin Extra";
-    std::string error;
-    if (PrepareForkProfile(user_path, fork_path, &error) == ForkProfileResult::Failed)
-      throw std::runtime_error("Dolphin Extra profile import failed: " + error);
-    user_path = fork_path + DIR_SEP;
   }
 #endif
   File::SetUserPath(D_USER_IDX, std::move(user_path));
