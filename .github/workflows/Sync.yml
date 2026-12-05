@@ -75,14 +75,14 @@ jobs:
 
       - name: Checkout master (skip_sync)
         if: ${{ github.event.inputs.skip_sync == 'true' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: master
           fetch-depth: 0
 
       - name: Checkout feature branch
         if: ${{ github.event.inputs.skip_sync != 'true' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: master
           fetch-depth: 0

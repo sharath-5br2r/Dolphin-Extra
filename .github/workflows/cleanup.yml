@@ -21,10 +21,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Delete Older Releases and Workflows
-        uses: ophub/delete-releases-workflows@main
+        uses: ophub/delete-releases-workflows@v0.1.0
         if: ${{ inputs.cleanup_all_releases == false }}
         with:
           delete_releases: true
@@ -34,7 +34,7 @@ jobs:
           gh_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Delete All Releases and Older Workflows
-        uses: ophub/delete-releases-workflows@main
+        uses: ophub/delete-releases-workflows@v0.1.0
         if: ${{ inputs.cleanup_all_releases == true }}
         with:
           delete_releases: true

@@ -37,7 +37,7 @@ jobs:
             extra_cflags: ""
     steps:
       - name: Checkout master branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: master
           submodules: recursive
@@ -49,7 +49,7 @@ jobs:
         shell: bash
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.ccache
           key: build-ccache-appimage-${{ matrix.arch }}-${{ steps.get-date.outputs.date }}
@@ -86,19 +86,20 @@ jobs:
           patchelf --version
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '>=1.24'
           check-latest: true
 
-      - name: Install Qt 6.9
-        uses: jurplel/install-qt-action@v4.5.0
+      - name: Install Qt 6.12
+        uses: jurplel/install-qt-action@v4
         with:
-          version: '6.9.*'
+          version: '6.12.*'
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
           modules: 'qtdeclarative qt5compat'
+          aqtversion: 'master'
           set-env: true
 
       - name: Install latest Clang
@@ -257,7 +258,7 @@ jobs:
         continue-on-error: true
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}-build
           path: |
