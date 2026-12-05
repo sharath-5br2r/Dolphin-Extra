@@ -172,7 +172,7 @@ jobs:
           cmake --build /tmp/kf6/plasma-wayland-protocols/build --parallel 2
           cmake --install /tmp/kf6/plasma-wayland-protocols/build
 
-          for kf_repo in kcoreaddons kconfig kguiaddons kcolorscheme kwindowsystem karchive ki18n kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
+          for kf_repo in kcoreaddons kconfig kguiaddons ki18n kcolorscheme kwindowsystem karchive kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
             git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
             cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
               -DCMAKE_BUILD_TYPE=Release \
