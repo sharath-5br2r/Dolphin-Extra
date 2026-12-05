@@ -61,7 +61,7 @@ jobs:
       - name: Install Packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential dialog dpkg libbluetooth-dev liblz4-dev liblzma-dev libssl-dev libopus-dev libpng-dev libsystemd-dev \
+          sudo apt-get install -y build-essential bison dialog dpkg flex gperf libbluetooth-dev libcanberra-dev liblz4-dev liblzma-dev libmount-dev libssl-dev libopus-dev libpng-dev libsystemd-dev \
           libzip-dev libzstd-dev zlib1g-dev libasound2-dev libpulse-dev pulseaudio p7zip p7zip-full libsfml-dev libminiupnpc-dev libmbedtls-dev libpugixml-dev \
           libbz2-dev liblzo2-dev libxi-dev libavcodec-dev libudev-dev libusb-1.0-0-dev libevdev-dev libc6-dev libhidapi-dev libavformat-dev libavdevice-dev \
           libfmt-dev libwayland-dev libxrandr-dev libglu1-mesa-dev libcurl4-openssl-dev x11-utils zenity wget curl git gettext ccache make cmake ninja-build \
@@ -98,6 +98,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
+          modules: 'qtdeclarative qt5compat'
           set-env: true
 
       - name: Install latest Clang
@@ -172,7 +173,12 @@ jobs:
           cmake --build /tmp/kf6/plasma-wayland-protocols/build --parallel 2
           cmake --install /tmp/kf6/plasma-wayland-protocols/build
 
-          for kf_repo in kcoreaddons kconfig kguiaddons ki18n kcolorscheme kwindowsystem karchive kwidgetsaddons kcodecs kconfigwidgets kiconthemes; do
+          # Breeze requires KCMUtils, which pulls in KIO and its KDE Frameworks dependencies.
+          for kf_repo in \
+            kcoreaddons kconfig kcodecs ki18n kguiaddons kwidgetsaddons karchive \
+            kdbusaddons kauth kcrash solid kservice kcolorscheme kcompletion kitemviews \
+            kconfigwidgets kiconthemes knotifications kjobwidgets kbookmarks kio \
+            kglobalaccel kxmlgui kcmutils; do
             git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
             cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
               -DCMAKE_BUILD_TYPE=Release \
@@ -192,7 +198,7 @@ jobs:
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \
             -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
             -DBUILD_TESTING=OFF -DBUILD_QT5=OFF -DBUILD_QT6=ON \
-            -DBUILD_WITH_QTQUICK=OFF -DBUILD_CURSOR=OFF \
+            -DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON -DBUILD_CURSOR=OFF \
             -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
             -DCMAKE_CXX_FLAGS=-Wno-error=shadow
           cmake --build /tmp/breeze/build --parallel 2
