@@ -25,7 +25,7 @@ jobs:
           submodules: recursive
 
       - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1
+        uses: hendrikmuhs/ccache-action@v1.2.27
         with:
           key: ccache-android-${{ runner.os }}
 
