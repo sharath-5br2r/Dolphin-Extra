@@ -180,10 +180,9 @@ jobs:
             exit 1
           }
 
-          # Prepare Zip Portable Package
+          # Prepare Zip Package
           Push-Location $BIN_PATH
           attrib +r Sys\*.* /s 2>$null
-          fsutil file createnew portable.txt 0
           7z a "$ARTIFACT_DIR\$ZIP_NAME" .\*
           Pop-Location
 
