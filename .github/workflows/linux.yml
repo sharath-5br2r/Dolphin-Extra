@@ -180,6 +180,11 @@ jobs:
             kconfigwidgets kiconthemes knotifications kjobwidgets kbookmarks kio \
             kglobalaccel kxmlgui kcmutils; do
             git clone --depth 1 --branch v6.5.0 "https://invent.kde.org/frameworks/${kf_repo}.git" "/tmp/kf6/${kf_repo}"
+            kf_extra_opts=()
+            if [ "$kf_repo" = kguiaddons ]; then
+              # Wayland support is unnecessary for the style bundle and requires Qt6::GuiPrivate.
+              kf_extra_opts+=(-DWITH_WAYLAND=OFF)
+            fi
             cmake -S "/tmp/kf6/${kf_repo}" -B "/tmp/kf6/${kf_repo}/build" -GNinja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_INSTALL_PREFIX=/tmp/kf6-prefix \
@@ -187,7 +192,8 @@ jobs:
               -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
               -DBUILD_TESTING=OFF \
               -DBUILD_QCH=OFF \
-              -DBUILD_PYTHON_BINDINGS=OFF
+              -DBUILD_PYTHON_BINDINGS=OFF \
+              "${kf_extra_opts[@]}"
             cmake --build "/tmp/kf6/${kf_repo}/build" --parallel 2
             cmake --install "/tmp/kf6/${kf_repo}/build"
           done
