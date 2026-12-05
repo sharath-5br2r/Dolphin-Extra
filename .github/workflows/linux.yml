@@ -98,7 +98,7 @@ jobs:
           host: ${{ matrix.qt_host }}
           target: 'desktop'
           arch: ${{ matrix.qt_arch }}
-          modules: 'qtdeclarative qt5compat'
+          modules: 'qt5compat'
           set-env: true
 
       - name: Install latest Clang
