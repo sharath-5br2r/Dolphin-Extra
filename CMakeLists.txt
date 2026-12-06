@@ -62,7 +62,7 @@ endif()
 
 # Minimum required versions
 # Toolsets
-set(Xcode_min_version 26.0)
+set(Xcode_min_version 16.0)
 set(MSVC_toolset_min_version 143)
 # Compilers
 set(GCC_min_version 12)
