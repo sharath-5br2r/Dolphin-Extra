@@ -13,35 +13,35 @@ on:
 jobs:
   flatpak:
     runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/andyholmes/flatter/kde:6.10
+      options: --privileged
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - arch: x86_64
             build_arch: x86_64
             runner: ubuntu-24.04
             march_flag: ""
+            cache_variant: baseline
           - arch: x86_64-v3
             build_arch: x86_64
             runner: ubuntu-24.04
             march_flag: "-march=x86-64-v3"
+            cache_variant: x86-64-v3
           - arch: aarch64
             build_arch: aarch64
             runner: ubuntu-24.04-arm
             march_flag: ""
+            cache_variant: baseline
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-
-      - name: Install Flatpak tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y flathub org.kde.Sdk//6.11 org.kde.Platform//6.11
 
       - name: Pin manifest to this commit
         env:
@@ -91,18 +91,22 @@ jobs:
           manifest.write_text(text)
           PY
 
-      - name: Build Flatpak bundle
+      - name: Build Flatpak repository and bundle
+        uses: andyholmes/flatter@main
+        with:
+          files: Distribution/flatpak/flatpak.yml
+          arch: ${{ matrix.build_arch }}
+          cache-key: flatter-${{ matrix.cache_variant }}
+
+      - name: Name Flatpak bundle
         env:
           VERSION: ${{ inputs.version }}
           ARCH: ${{ matrix.arch }}
-          BUILD_ARCH: ${{ matrix.build_arch }}
         run: |
           set -euxo pipefail
           VERSION="${VERSION:-${GITHUB_SHA::10}}"
           BUNDLE="dolphin-extra-linux-${VERSION}-${ARCH}.flatpak"
-          flatpak-builder --user --install-deps-from=flathub --force-clean \
-            --repo=flatpak-repo build-flatpak Distribution/flatpak/flatpak.yml
-          flatpak build-bundle --arch="$BUILD_ARCH" flatpak-repo "$BUNDLE" org.DolphinEmu.dolphin-emu
+          mv org.DolphinEmu.dolphin-emu.flatpak "$BUNDLE"
 
       - name: Upload Flatpak bundle
         uses: actions/upload-artifact@v7
