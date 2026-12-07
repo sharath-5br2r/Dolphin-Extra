@@ -38,6 +38,7 @@ build() {
     -DCMAKE_CXX_COMPILER=clang++ \
     -DUSE_SYSTEM_LIBS=ON \
     -DENABLE_AUTOUPDATE=OFF \
+    -DENABLE_QT_UPDATER=OFF \
     -DENABLE_TESTS=OFF \
     -DENABLE_CLI_TOOL=ON
   cmake --build "$srcdir/build"
