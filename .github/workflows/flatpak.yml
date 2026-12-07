@@ -43,6 +43,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Install KDE 6.11 SDK
+        run: flatpak install --system -y flathub org.kde.Sdk//6.11 org.kde.Platform//6.11
+
       - name: Pin manifest to this commit
         env:
           SOURCE_COMMIT: ${{ github.sha }}
