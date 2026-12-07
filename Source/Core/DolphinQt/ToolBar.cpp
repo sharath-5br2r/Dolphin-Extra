@@ -31,7 +31,9 @@ ToolBar::ToolBar(Ui::MainWindow& ui, QObject* parent)
 {
   m_netplay_setup_action = m_toolbar->addAction(tr("Netplay"));
   m_cloud_saves_action = m_toolbar->addAction(tr("Cloud Saves"));
+#ifdef SHOW_UPDATER
   m_updater_action = m_toolbar->addAction(tr("Update"));
+#endif
 
   m_toolbar->setMovable(!Settings::Instance().AreWidgetsLocked());
   m_toolbar->setVisible(Settings::Instance().IsToolBarVisible());
@@ -123,7 +125,9 @@ void ToolBar::ConnectActions()
   connect(m_controllers_action, &QAction::triggered, this, &ToolBar::ControllersPressed);
   connect(m_cloud_saves_action, &QAction::triggered, this, &ToolBar::CloudSavesPressed);
   connect(m_netplay_setup_action, &QAction::triggered, this, &ToolBar::NetPlaySetupDialogPressed);
+#ifdef SHOW_UPDATER
   connect(m_updater_action, &QAction::triggered, this, &ToolBar::InstallUpdateManuallyPressed);
+#endif
 
   // Ensure every button has about the same width
   std::vector<QWidget*> items;
@@ -131,10 +135,14 @@ void ToolBar::ConnectActions()
        {m_open_action, m_pause_play_action, m_stop_action, m_stop_action, m_fullscreen_action,
         m_screenshot_action, m_config_action, m_graphics_action, m_controllers_action,
         m_cloud_saves_action, m_step_action, m_step_over_action, m_step_out_action, m_skip_action,
-        m_show_pc_action, m_set_pc_action, m_netplay_setup_action, m_updater_action})
+        m_show_pc_action, m_set_pc_action, m_netplay_setup_action})
   {
     items.emplace_back(m_toolbar->widgetForAction(action));
   }
+
+#ifdef SHOW_UPDATER
+  items.emplace_back(m_toolbar->widgetForAction(m_updater_action));
+#endif
 
   std::vector<int> widths;
   std::ranges::transform(items, std::back_inserter(widths),
@@ -190,5 +198,7 @@ void ToolBar::UpdateIcons()
   m_controllers_action->setIcon(Resources::GetThemeIcon("gcpad"));
   m_graphics_action->setIcon(Resources::GetThemeIcon("graphics"));
   m_cloud_saves_action->setIcon(Resources::GetThemeIcon("cloud"));
+#ifdef SHOW_UPDATER
   m_updater_action->setIcon(Resources::GetThemeIcon("update"));
+#endif
 }

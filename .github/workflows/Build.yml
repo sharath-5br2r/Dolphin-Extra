@@ -47,15 +47,9 @@ jobs:
       version: ${{ inputs.version }}
     secrets: inherit
 
-  flatpak:
-    uses: ./.github/workflows/flatpak.yml
-    with:
-      version: ${{ inputs.version }}
-    secrets: inherit
-
   release:
-    needs: [android, windows, linux, macos, flatpak]
-    if: always() && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success' || needs.macos.result == 'success' || needs.flatpak.result == 'success')
+    needs: [android, windows, linux, macos]
+    if: always() && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success' || needs.macos.result == 'success')
     uses: ./.github/workflows/Release.yml
     with:
       release_name: ${{ inputs.release_name }}

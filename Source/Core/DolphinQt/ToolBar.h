@@ -38,7 +38,9 @@ signals:
   void SettingsPressed();
   void ControllersPressed();
   void GraphicsPressed();
+#ifdef SHOW_UPDATER
   void InstallUpdateManuallyPressed();
+#endif
   void CloudSavesPressed();
 
   void StepPressed();
@@ -67,7 +69,9 @@ private:
   QAction* m_controllers_action;
   QAction* m_graphics_action;
   QAction* m_netplay_setup_action;
+#ifdef SHOW_UPDATER
   QAction* m_updater_action;
+#endif
   QAction* m_cloud_saves_action;
 
   QAction* m_step_action;

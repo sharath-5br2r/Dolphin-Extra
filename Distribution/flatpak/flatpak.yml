@@ -162,6 +162,8 @@ modules:
       - -DENABLE_EVDEV=ON
       - -DUSE_SYSTEM_CUBEB=ON
       - -DMZ_PPMD=OFF
+      - -DENABLE_AUTOUPDATE=OFF
+      - -DENABLE_QT_UPDATER=OFF
       - -DDISTRIBUTOR=Dolphin Emulator Project
       - -DCPACK_PACKAGE_CONTACT=Dolphin Emulator Project
     cleanup:
