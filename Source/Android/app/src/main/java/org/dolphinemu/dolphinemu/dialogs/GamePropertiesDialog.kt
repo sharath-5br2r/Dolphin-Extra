@@ -18,11 +18,13 @@ import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
 import org.dolphinemu.dolphinemu.features.settings.ui.MenuTag
 import org.dolphinemu.dolphinemu.features.settings.ui.SettingsActivity
 import org.dolphinemu.dolphinemu.model.GameFile
+import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.ui.main.MainPresenter
 import org.dolphinemu.dolphinemu.ui.platform.Platform
 import org.dolphinemu.dolphinemu.utils.AlertDialogItemsBuilder
 import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.Log
+import org.dolphinemu.dolphinemu.utils.WiiUtils
 import java.io.File
 
 class GamePropertiesDialog : DialogFragment() {
@@ -40,6 +42,15 @@ class GamePropertiesDialog : DialogFragment() {
         val isWii = platform == Platform.WII.toInt() || platform == Platform.WIIWARE.toInt()
 
         val itemsBuilder = AlertDialogItemsBuilder(requireContext())
+
+        if (requireArguments().getBoolean(ARG_SHOW_DISC_CHOICES, true)) {
+            val game = GameFileCacheManager.addOrGet(path)
+            if (GameFileCacheManager.getDiscChoices(game).isNotEmpty()) {
+                itemsBuilder.add(R.string.disc_properties) { _, _ ->
+                    GameDiscSelectionDialog.showProperties(requireActivity(), game)
+                }
+            }
+        }
 
         itemsBuilder.add(R.string.properties_details) { _, _ ->
             GameDetailsDialog.newInstance(path)
@@ -69,6 +80,22 @@ class GamePropertiesDialog : DialogFragment() {
         if (isDisc && isWii) {
             itemsBuilder.add(R.string.properties_system_update) { _, _ ->
                 MainPresenter.launchDiscUpdate(path, requireActivity())
+            }
+
+            if (platform == Platform.WII.toInt()) {
+                if (WiiUtils.isForwarderInstalled(path)) {
+                    itemsBuilder.add(R.string.properties_remove_from_wii_menu) { _, _ ->
+                        val success = WiiUtils.uninstallForwarder(path)
+                        val msg = if (success) R.string.remove_from_wii_menu_success else R.string.remove_from_wii_menu_failure
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    itemsBuilder.add(R.string.properties_add_to_wii_menu) { _, _ ->
+                        val success = WiiUtils.installForwarder(path)
+                        val msg = if (success) R.string.add_to_wii_menu_success else R.string.add_to_wii_menu_failure
+                        Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
 
@@ -156,14 +183,16 @@ class GamePropertiesDialog : DialogFragment() {
         const val ARG_DISC_NUMBER = "disc_number"
         private const val ARG_PLATFORM = "platform"
         private const val ARG_SHOULD_ALLOW_CONVERSION = "should_allow_conversion"
+        private const val ARG_SHOW_DISC_CHOICES = "show_disc_choices"
 
         @JvmStatic
-        fun newInstance(gameFile: GameFile?): GamePropertiesDialog {
+        fun newInstance(gameFile: GameFile?, showDiscChoices: Boolean = true): GamePropertiesDialog {
             val fragment = GamePropertiesDialog()
             val nonNullGameFile = gameFile!!
 
             val arguments = Bundle()
             arguments.putString(ARG_PATH, nonNullGameFile.getPath())
+            arguments.putBoolean(ARG_SHOW_DISC_CHOICES, showDiscChoices)
             arguments.putString(ARG_GAME_ID, nonNullGameFile.getGameId())
             arguments.putString(ARG_GAMETDB_ID, nonNullGameFile.getGameTdbId())
             arguments.putInt(ARG_REVISION, nonNullGameFile.getRevision())

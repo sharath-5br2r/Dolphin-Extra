@@ -7,10 +7,20 @@
 #include <QFileInfo>
 #include <QPixmap>
 #include <QRegularExpression>
+#include <QTimer>
+#include "Common/DolphinExtra.h"
+#include "Common/FileUtil.h"
+
+#include "Common/Config/Config.h"
+#include "Common/Logging/Log.h"
 
 #include "Core/Config/MainSettings.h"
+#include "Core/Config/UISettings.h"
 #include "Core/Core.h"
+#include "Core/PrimeHack/PrimeUtils.h"
+#include "Core/System.h"
 #include "Core/TimePlayed.h"
+#include "Core/WiiForwarder.h"
 
 #include "DiscIO/Enums.h"
 
@@ -23,13 +33,24 @@
 
 const QSize GAMECUBE_BANNER_SIZE(96, 32);
 
+using namespace prime;
+
 GameListModel::GameListModel(QObject* parent) : QAbstractTableModel(parent)
 {
+  m_collapse_multi_disc_games = Config::Get(Config::MAIN_COLLAPSE_MULTI_DISC_GAMES);
+  connect(&Settings::Instance(), &Settings::ConfigChanged, this, [this] {
+    const bool collapse = Config::Get(Config::MAIN_COLLAPSE_MULTI_DISC_GAMES);
+    if (m_collapse_multi_disc_games == collapse)
+      return;
+    m_collapse_multi_disc_games = collapse;
+    RebuildDiscGroups(true);
+  });
   connect(&m_tracker, &GameTracker::GameLoaded, this, &GameListModel::AddGame);
   connect(&m_tracker, &GameTracker::GameUpdated, this, &GameListModel::UpdateGame);
   connect(&m_tracker, &GameTracker::GameRemoved, this, &GameListModel::RemoveGame);
   connect(&Settings::Instance(), &Settings::PathAdded, &m_tracker, &GameTracker::AddDirectory);
-  connect(&Settings::Instance(), &Settings::PathRemoved, &m_tracker, &GameTracker::RemoveDirectory);
+  connect(&Settings::Instance(), &Settings::PathRemoved, &m_tracker,
+          &GameTracker::RemoveWatchedDirectory);
   connect(&Settings::Instance(), &Settings::GameListRefreshRequested, &m_tracker,
           &GameTracker::RefreshAll);
   connect(&Settings::Instance(), &Settings::TitleDBReloadRequested,
@@ -40,7 +61,19 @@ GameListModel::GameListModel(QObject* parent) : QAbstractTableModel(parent)
   for (const QString& dir : Settings::Instance().GetPaths())
     m_tracker.AddDirectory(dir);
 
+  m_sync_timer = new QTimer(this);
+  m_sync_timer->setSingleShot(true);
+  m_sync_timer->setInterval(500);
+  connect(m_sync_timer, &QTimer::timeout, this, &GameListModel::SyncForwarders);
+  m_games.push_front(std::make_shared<UICommon::GameFile>(DolphinExtra::MENU_PATH));
   m_tracker.Start();
+  connect(&Settings::Instance(), &Settings::NANDRefresh, this, [this] {
+    if (!m_syncing)
+      QTimer::singleShot(0, this, &GameListModel::SyncForwarders);
+  });
+
+  connect(&Settings::Instance(), &Settings::WiiForwarderAutoSyncEnabled, this,
+          &GameListModel::SyncForwarders);
 
   connect(&Settings::Instance(), &Settings::ThemeChanged, [this] {
     // Tell the view to repaint. The signal 'dataChanged' also seems like it would work here, but
@@ -61,6 +94,21 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
     return QVariant();
 
   const UICommon::GameFile& game = *m_games[index.row()];
+
+  if (game.IsWiiSystemMenu() && role == Qt::ToolTipRole)
+    return tr("Open or set up the Wii System Menu.\nInstalled channels: %1 / 47 (the Disc Channel "
+              "uses one additional tile).")
+        .arg(WiiForwarder::CountVisibleChannels());
+  if (role == WII_MENU_ROLE)
+    return game.IsWiiSystemMenu();
+  if (game.IsWiiSystemMenu() && role == Qt::DecorationRole &&
+      static_cast<Column>(index.column()) == Column::Banner)
+  {
+    QPixmap banner(
+        QString::fromStdString(File::GetSysDirectory() + "Resources/wii-menu-banner.svg"));
+    banner.setDevicePixelRatio(5.0);
+    return banner;
+  }
 
   switch (static_cast<Column>(index.column()))
   {
@@ -97,7 +145,12 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
       QString name = QString::fromStdString(game.GetName(m_title_database));
 
       const int disc_number = game.GetDiscNumber() + 1;
-      if (disc_number > 1 || game.IsTwoDiscGame())
+      if (!GetDiscChoices(game).empty())
+      {
+        name.remove(QRegularExpression(QStringLiteral("\\s*\\(Disc ?\\d+\\)\\s*$"),
+                                       QRegularExpression::CaseInsensitiveOption));
+      }
+      else if (disc_number > 1 || game.IsTwoDiscGame())
       {
         // Add disc number to title if not present.
         if (!name.contains(QRegularExpression(QStringLiteral("disc ?%1").arg(disc_number),
@@ -219,6 +272,28 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
       return tags.join(QStringLiteral(", "));
     }
     break;
+  case Column::PrimeHackSupport:
+    if (role == Qt::DecorationRole)
+    {
+      GameSupportLevel supp_level = GetGameSupportLevel(game);
+      if (supp_level != GameSupportLevel::NotApplicable)
+      {
+        return Resources::GetResourceIcon(GetIconNameForSupportLevel(supp_level));
+      }
+    }
+    if (role == SORT_ROLE)
+    {
+      return static_cast<int>(GetGameSupportLevel(game));
+    }
+    if (role == Qt::ToolTipRole)
+    {
+      GameSupportLevel supp_level = GetGameSupportLevel(game);
+      if (supp_level != GameSupportLevel::NotApplicable)
+      {
+        return QString::fromStdString(std::string(SupportLevelToolTip(supp_level)));
+      }
+    }
+    break;
   default:
     break;
   }
@@ -259,6 +334,8 @@ QVariant GameListModel::headerData(int section, Qt::Orientation orientation, int
     return tr("Time Played");
   case Column::Tags:
     return tr("Tags");
+  case Column::PrimeHackSupport:
+    return tr("PrimeHack Support");
   default:
     break;
   }
@@ -281,22 +358,36 @@ int GameListModel::columnCount(const QModelIndex& parent) const
 
 bool GameListModel::ShouldDisplayGameListItem(int index) const
 {
+  if (!IsDiscGroupRepresentative(index))
+    return false;
+
   const UICommon::GameFile& game = *m_games[index];
+
+  if (game.IsWiiSystemMenu())
+    return true;
 
   if (!m_term.isEmpty())
   {
-    const bool matches_title = QString::fromStdString(game.GetName(m_title_database))
-                                   .contains(m_term, Qt::CaseInsensitive);
     const bool filename_visible = Config::Get(Config::MAIN_GAMELIST_COLUMN_FILE_NAME);
     const bool list_view_selected = Settings::Instance().GetPreferredView();
-    const bool matches_filename =
-        filename_visible && list_view_selected &&
-        QString::fromStdString(game.GetFileName()).contains(m_term, Qt::CaseInsensitive);
-    if (!(matches_title || matches_filename))
+    const auto matches = [&](const UICommon::GameFile& disc) {
+      return QString::fromStdString(disc.GetName(m_title_database))
+                 .contains(m_term, Qt::CaseInsensitive) ||
+             (filename_visible && list_view_selected &&
+              QString::fromStdString(disc.GetFileName()).contains(m_term, Qt::CaseInsensitive));
+    };
+    if (!matches(game) && !std::ranges::any_of(GetDiscChoices(game),
+                                               [&](const auto& disc) { return matches(*disc); }))
     {
       return false;
     }
   }
+
+  if (m_platform_filter && game.GetPlatform() != *m_platform_filter)
+    return false;
+
+  if (m_region_filter && game.GetRegion() != *m_region_filter)
+    return false;
 
   const bool show_platform = [&game] {
     switch (game.GetPlatform())
@@ -368,6 +459,10 @@ void GameListModel::AddGame(const std::shared_ptr<const UICommon::GameFile>& gam
   beginInsertRows(QModelIndex(), m_games.size(), m_games.size());
   m_games.push_back(game);
   endInsertRows();
+  RebuildDiscGroups();
+
+  if (Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC))
+    m_sync_timer->start();
 }
 
 void GameListModel::UpdateGame(const std::shared_ptr<const UICommon::GameFile>& game)
@@ -381,6 +476,7 @@ void GameListModel::UpdateGame(const std::shared_ptr<const UICommon::GameFile>& 
   {
     m_games[index] = game;
     emit dataChanged(createIndex(index, 0), createIndex(index, columnCount(QModelIndex()) - 1));
+    RebuildDiscGroups();
   }
 }
 
@@ -390,9 +486,37 @@ void GameListModel::RemoveGame(const std::string& path)
   if (entry < 0)
     return;
 
+  // Keep tiles for offline media; only an explicit Remove from Wii Menu deletes a channel.
   beginRemoveRows(QModelIndex(), entry, entry);
   m_games.removeAt(entry);
   endRemoveRows();
+  RebuildDiscGroups();
+}
+
+void GameListModel::RebuildDiscGroups(bool setting_changed)
+{
+  if (!m_collapse_multi_disc_games && !setting_changed)
+    return;
+
+  if (m_collapse_multi_disc_games)
+    m_disc_groups.Rebuild({m_games.constData(), static_cast<size_t>(m_games.size())});
+  else
+    m_disc_groups.Rebuild({});
+  if (!m_games.empty())
+    emit dataChanged(index(0, 0), index(m_games.size() - 1, columnCount({}) - 1));
+  emit DiscGroupsChanged();
+}
+
+bool GameListModel::IsDiscGroupRepresentative(int index) const
+{
+  return !m_collapse_multi_disc_games || m_disc_groups.IsRepresentative(*m_games[index]);
+}
+
+const UICommon::GameListDiscGroups::Games&
+GameListModel::GetDiscChoices(const UICommon::GameFile& game) const
+{
+  static const UICommon::GameListDiscGroups::Games empty;
+  return m_collapse_multi_disc_games ? m_disc_groups.GetDiscs(game) : empty;
 }
 
 std::shared_ptr<const UICommon::GameFile> GameListModel::FindGame(const std::string& path) const
@@ -437,6 +561,16 @@ GameListModel::FindSecondDisc(const UICommon::GameFile& game) const
 void GameListModel::SetSearchTerm(const QString& term)
 {
   m_term = term;
+}
+
+void GameListModel::SetPlatformFilter(std::optional<DiscIO::Platform> platform)
+{
+  m_platform_filter = platform;
+}
+
+void GameListModel::SetRegionFilter(std::optional<DiscIO::Region> region)
+{
+  m_region_filter = region;
 }
 
 void GameListModel::SetScale(float scale)
@@ -522,10 +656,54 @@ void GameListModel::PurgeCache()
   m_tracker.PurgeCache();
 }
 
+void GameListModel::ResetTimePlayed(const std::string& game_id)
+{
+  m_timer.ResetTimePlayed(game_id);
+  const int column = static_cast<int>(Column::TimePlayed);
+  if (rowCount(QModelIndex()) > 0)
+    emit dataChanged(index(0, column), index(rowCount(QModelIndex()) - 1, column));
+}
+
 void GameListModel::OnEmulationStateChanged(Core::State state)
 {
   if (state == Core::State::Uninitialized)
   {
     m_timer.Reload();
+    QTimer::singleShot(0, this, &GameListModel::SyncForwarders);
   }
+}
+
+void GameListModel::SyncForwarders()
+{
+  if (m_syncing || !Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC) ||
+      !Core::IsUninitialized(Core::System::GetInstance()))
+    return;
+  m_syncing = true;
+  if (!WiiForwarder::RepairChannels())
+  {
+    m_syncing = false;
+    return;
+  }
+
+  bool any_installed = false;
+  auto games = m_games;
+  std::sort(games.begin(), games.end(),
+            [](const auto& a, const auto& b) { return a->GetFilePath() < b->GetFilePath(); });
+  for (const auto& game : games)
+  {
+    if (WiiForwarder::AvailableSlots(WiiForwarder::CountVisibleChannels()) == 0)
+      break;
+    if (game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+        !WiiForwarder::IsForwarderInstalled(game->GetFilePath()))
+    {
+      if (WiiForwarder::InstallForwarder(game->GetFilePath(), /*silent=*/true))
+      {
+        INFO_LOG_FMT(CORE, "Sync: installed Wii Menu forwarder for '{}'", game->GetFilePath());
+        any_installed = true;
+      }
+    }
+  }
+  if (any_installed)
+    Settings::Instance().NANDRefresh();
+  m_syncing = false;
 }

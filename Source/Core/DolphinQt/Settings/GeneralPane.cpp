@@ -3,14 +3,14 @@
 
 #include "DolphinQt/Settings/GeneralPane.h"
 
+#include <array>
+#include <memory>
+#include <span>
+
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
 #include <QGroupBox>
-#include <QLabel>
 #include <QPushButton>
-#include <QSlider>
-#include <QVBoxLayout>
 #include <QWidget>
 
 #include "Core/AchievementManager.h"
@@ -20,11 +20,9 @@
 #include "Core/DolphinAnalytics.h"
 #include "Core/System.h"
 
-#include "DolphinQt/Config/ConfigControls/ConfigBool.h"
-#include "DolphinQt/Config/ConfigControls/ConfigChoice.h"
-#include "DolphinQt/Config/ToolTipControls/ToolTipCheckBox.h"
-#include "DolphinQt/Config/ToolTipControls/ToolTipComboBox.h"
-#include "DolphinQt/Config/ToolTipControls/ToolTipPushButton.h"
+#include "DiscIO/Enums.h"
+
+#include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/QtUtils/SignalBlocking.h"
 #include "DolphinQt/Settings.h"
@@ -34,23 +32,38 @@
 #include "UICommon/DiscordPresence.h"
 #endif
 
+#include "ui_GeneralPane.h"
+
 constexpr int AUTO_UPDATE_DISABLE_INDEX = 0;
 constexpr int AUTO_UPDATE_RELEASE_INDEX = 1;
-constexpr int AUTO_UPDATE_DEV_INDEX = 2;
+constexpr int AUTO_UPDATE_RELEASE_V3_INDEX = 2;
 
 constexpr const char* AUTO_UPDATE_DISABLE_STRING = "";
-// Before the official switch to the rolling release cycle in 2407, de facto releases were called
-// beta builds. To maintain backward compatibility and let users update from those builds to current
-// releases the value of this string remains "beta".
-constexpr const char* AUTO_UPDATE_RELEASE_STRING = "beta";
-constexpr const char* AUTO_UPDATE_DEV_STRING = "dev";
+// This setting controls fork-release notifications only; the stock engine is not linked.
+constexpr const char* AUTO_UPDATE_RELEASE_STRING = "fork";
+constexpr const char* AUTO_UPDATE_RELEASE_V3_STRING = "releases-v3";
 
-GeneralPane::GeneralPane(QWidget* parent) : QWidget(parent)
+constexpr int FALLBACK_REGION_NTSCJ_INDEX = 0;
+constexpr int FALLBACK_REGION_NTSCU_INDEX = 1;
+constexpr int FALLBACK_REGION_PAL_INDEX = 2;
+constexpr int FALLBACK_REGION_NTSCK_INDEX = 3;
+
+GeneralPane::GeneralPane(QWidget* parent)
+    : QWidget(parent), m_ui(std::make_unique<Ui::GeneralPane>())
 {
-  CreateLayout();
+  m_ui->setupUi(this);
+  m_ui->autoUpdateGroup->setHidden(false);
+#ifndef USE_DISCORD_PRESENCE
+  m_ui->discordPresenceCheckBox->hide();
+#endif
+#if !defined(USE_ANALYTICS) || !USE_ANALYTICS
+  m_ui->analyticsGroup->hide();
+#endif
+
+  PopulateSpeedLimit();
+  BindSettings();
   LoadConfig();
   AddDescriptions();
-
   ConnectLayout();
 
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
@@ -60,211 +73,119 @@ GeneralPane::GeneralPane(QWidget* parent) : QWidget(parent)
   OnEmulationStateChanged(Core::GetState(Core::System::GetInstance()));
 }
 
-void GeneralPane::CreateLayout()
+GeneralPane::~GeneralPane() = default;
+
+void GeneralPane::BindSettings()
 {
-  m_main_layout = new QVBoxLayout;
-  // Create layout here
-  CreateBasic();
-
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
-    CreateAutoUpdate();
-
-  CreateFallbackRegion();
-
-#if defined(USE_ANALYTICS) && USE_ANALYTICS
-  CreateAnalytics();
+  ConfigWidget::Bind(m_ui->dualCoreCheckBox, Config::MAIN_CPU_THREAD);
+  ConfigWidget::Bind(m_ui->cheatsCheckBox, Config::MAIN_ENABLE_CHEATS);
+  ConfigWidget::Bind(m_ui->loadGameIntoMemoryCheckBox, Config::MAIN_LOAD_GAME_INTO_MEMORY);
+  ConfigWidget::Bind(m_ui->overrideRegionSettingsCheckBox, Config::MAIN_OVERRIDE_REGION_SETTINGS);
+  ConfigWidget::Bind(m_ui->autoDiscChangeCheckBox, Config::MAIN_AUTO_DISC_CHANGE);
+#ifdef USE_DISCORD_PRESENCE
+  ConfigWidget::Bind(m_ui->discordPresenceCheckBox, Config::MAIN_USE_DISCORD_PRESENCE);
 #endif
+  constexpr std::array fallback_regions{DiscIO::Region::NTSC_J, DiscIO::Region::NTSC_U,
+                                        DiscIO::Region::PAL, DiscIO::Region::NTSC_K};
+  ConfigWidget::BindMapped(m_ui->fallbackRegionComboBox, Config::MAIN_FALLBACK_REGION,
+                           std::span<const DiscIO::Region>{fallback_regions});
+}
 
-  m_main_layout->addStretch(1);
-  setLayout(m_main_layout);
+void GeneralPane::PopulateSpeedLimit()
+{
+  m_ui->speedLimitComboBox->addItem(tr("Unlimited"));
+  for (int speed = 10; speed <= 200; speed += 10)
+  {
+    m_ui->speedLimitComboBox->addItem(speed == 100 ? tr("%1% (Normal Speed)").arg(speed) :
+                                                     QStringLiteral("%1%").arg(speed));
+  }
 }
 
 void GeneralPane::OnEmulationStateChanged(Core::State state)
 {
   const bool running = state != Core::State::Uninitialized;
 
-  m_checkbox_dualcore->setEnabled(!running);
-  m_checkbox_cheats->setEnabled(!running);
-  m_checkbox_load_games_into_memory->setEnabled(!running);
-  m_checkbox_override_region_settings->setEnabled(!running);
+  m_ui->dualCoreCheckBox->setEnabled(!running);
+  m_ui->cheatsCheckBox->setEnabled(!running);
+  m_ui->loadGameIntoMemoryCheckBox->setEnabled(!running);
+  m_ui->overrideRegionSettingsCheckBox->setEnabled(!running);
 #ifdef USE_DISCORD_PRESENCE
-  m_checkbox_discord_presence->setEnabled(!running);
+  m_ui->discordPresenceCheckBox->setEnabled(!running);
 #endif
-  m_combobox_fallback_region->setEnabled(!running);
+  m_ui->fallbackRegionComboBox->setEnabled(!running);
 
   UpdateDescriptionsUsingHardcoreStatus();
 }
 
 void GeneralPane::ConnectLayout()
 {
-  connect(m_checkbox_cheats, &QCheckBox::toggled, &Settings::Instance(),
+  connect(m_ui->cheatsCheckBox, &QCheckBox::toggled, &Settings::Instance(),
           &Settings::EnableCheatsChanged);
 #ifdef USE_DISCORD_PRESENCE
-  connect(m_checkbox_discord_presence, &QCheckBox::toggled, this, &Discord::SetDiscordPresence);
+  connect(m_ui->discordPresenceCheckBox, &QCheckBox::toggled, this, &GeneralPane::OnSaveConfig);
 #endif
 
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
+  if (true)
   {
-    connect(m_combobox_update_track, &QComboBox::currentIndexChanged, this,
+    connect(m_ui->autoUpdateComboBox, &QComboBox::currentIndexChanged, this,
             &GeneralPane::OnSaveConfig);
     connect(&Settings::Instance(), &Settings::AutoUpdateTrackChanged, this,
             &GeneralPane::LoadConfig);
   }
 
-  connect(m_combobox_fallback_region, &QComboBox::currentIndexChanged, this,
+  connect(m_ui->speedLimitComboBox, &QComboBox::currentIndexChanged, [this] {
+    Config::SetBaseOrCurrent(Config::MAIN_EMULATION_SPEED,
+                             m_ui->speedLimitComboBox->currentIndex() * 0.1f);
+  });
+
+  connect(m_ui->fallbackRegionComboBox, &QComboBox::currentIndexChanged, this,
           &GeneralPane::OnSaveConfig);
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
   connect(&Settings::Instance(), &Settings::AnalyticsToggled, this, &GeneralPane::LoadConfig);
-  connect(m_checkbox_enable_analytics, &QCheckBox::toggled, this, &GeneralPane::OnSaveConfig);
-  connect(m_button_generate_new_identity, &QPushButton::clicked, this,
+  connect(m_ui->analyticsCheckBox, &QCheckBox::toggled, this, &GeneralPane::OnSaveConfig);
+  connect(m_ui->generateIdentityButton, &QPushButton::clicked, this,
           &GeneralPane::GenerateNewIdentity);
 #endif
 }
-
-void GeneralPane::CreateBasic()
-{
-  auto* basic_group = new QGroupBox(tr("Basic Settings"));
-  auto* basic_group_layout = new QVBoxLayout;
-  basic_group->setLayout(basic_group_layout);
-  m_main_layout->addWidget(basic_group);
-
-  m_checkbox_dualcore = new ConfigBool(tr("Enable Dual Core (speedhack)"), Config::MAIN_CPU_THREAD);
-  basic_group_layout->addWidget(m_checkbox_dualcore);
-
-  m_checkbox_cheats = new ConfigBool(tr("Enable Cheats"), Config::MAIN_ENABLE_CHEATS);
-  basic_group_layout->addWidget(m_checkbox_cheats);
-
-  m_checkbox_load_games_into_memory =
-      new ConfigBool(tr("Load Whole Game Into Memory"), Config::MAIN_LOAD_GAME_INTO_MEMORY);
-  basic_group_layout->addWidget(m_checkbox_load_games_into_memory);
-  m_checkbox_load_games_into_memory->SetDescription(
-      tr("Loads the running game into memory in the background."
-         "<br><br>This may improve performance with slow or high-latency storage."
-         "<br>System memory requirements will be much higher with this setting enabled."
-         "<br><br><dolphin_emphasis>If unsure, leave this unchecked.</dolphin_emphasis>"));
-
-  m_checkbox_override_region_settings =
-      new ConfigBool(tr("Allow Mismatched Region Settings"), Config::MAIN_OVERRIDE_REGION_SETTINGS);
-  basic_group_layout->addWidget(m_checkbox_override_region_settings);
-
-  m_checkbox_auto_disc_change =
-      new ConfigBool(tr("Change Discs Automatically"), Config::MAIN_AUTO_DISC_CHANGE);
-  basic_group_layout->addWidget(m_checkbox_auto_disc_change);
-
-#ifdef USE_DISCORD_PRESENCE
-  m_checkbox_discord_presence =
-      new ConfigBool(tr("Show Current Game on Discord"), Config::MAIN_USE_DISCORD_PRESENCE);
-  basic_group_layout->addWidget(m_checkbox_discord_presence);
-#endif
-
-  auto* speed_limit_layout = new QFormLayout;
-  speed_limit_layout->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
-  speed_limit_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  basic_group_layout->addLayout(speed_limit_layout);
-
-  std::vector<std::pair<QString, float>> speedlimit_choices{};
-  speedlimit_choices.emplace_back(tr("Unlimited"), 0.0f);
-  for (int i = 10; i <= 200; i += 10)  // from 10% to 200%
-  {
-    QString str;
-    if (i != 100)
-      str = QStringLiteral("%1%").arg(i);
-    else
-      str = tr("%1% (Normal Speed)").arg(i);
-
-    const float value = static_cast<float>(i) / 100.0f;
-    speedlimit_choices.emplace_back(str, value);
-  }
-
-  m_combobox_speedlimit =
-      new ConfigChoiceMap<float>(speedlimit_choices, Config::MAIN_EMULATION_SPEED);
-
-  speed_limit_layout->addRow(tr("&Speed Limit:"), m_combobox_speedlimit);
-}
-
-void GeneralPane::CreateAutoUpdate()
-{
-  auto* auto_update_group = new QGroupBox(tr("Auto Update Settings"));
-  auto* auto_update_group_layout = new QFormLayout;
-  auto_update_group->setLayout(auto_update_group_layout);
-  m_main_layout->addWidget(auto_update_group);
-
-  auto_update_group_layout->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
-  auto_update_group_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-
-  m_combobox_update_track = new ToolTipComboBox();
-
-  auto_update_group_layout->addRow(tr("&Auto Update:"), m_combobox_update_track);
-
-  for (const QString& option :
-       {tr("Don't Update"),
-        // i18n: Releases is a noun.
-        tr("Releases (every few months)"), tr("Dev (multiple times a day)")})
-  {
-    m_combobox_update_track->addItem(option);
-  }
-}
-
-void GeneralPane::CreateFallbackRegion()
-{
-  auto* fallback_region_group = new QGroupBox(tr("Fallback Region"));
-  auto* fallback_region_group_layout = new QVBoxLayout;
-  fallback_region_group->setLayout(fallback_region_group_layout);
-  m_main_layout->addWidget(fallback_region_group);
-
-  auto* fallback_region_dropdown_layout = new QFormLayout;
-  fallback_region_dropdown_layout->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
-  fallback_region_dropdown_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  fallback_region_group_layout->addLayout(fallback_region_dropdown_layout);
-
-  std::vector<std::pair<QString, DiscIO::Region>> fallback_choices{
-      {tr("NTSC-J"), DiscIO::Region::NTSC_J},
-      {tr("NTSC-U"), DiscIO::Region::NTSC_U},
-      {tr("PAL"), DiscIO::Region::PAL},
-      {tr("NTSC-K"), DiscIO::Region::NTSC_K},
-  };
-  m_combobox_fallback_region = new ConfigChoiceMap(fallback_choices, Config::MAIN_FALLBACK_REGION);
-  fallback_region_dropdown_layout->addRow(tr("Fallback Region:"), m_combobox_fallback_region);
-}
-
-#if defined(USE_ANALYTICS) && USE_ANALYTICS
-void GeneralPane::CreateAnalytics()
-{
-  auto* analytics_group = new QGroupBox(tr("Usage Statistics Reporting Settings"));
-  auto* analytics_group_layout = new QVBoxLayout;
-  analytics_group->setLayout(analytics_group_layout);
-  m_main_layout->addWidget(analytics_group);
-
-  m_checkbox_enable_analytics = new ToolTipCheckBox(tr("Enable Usage Statistics Reporting"));
-  m_button_generate_new_identity = new ToolTipPushButton(tr("Generate a New Statistics Identity"));
-  analytics_group_layout->addWidget(m_checkbox_enable_analytics);
-  analytics_group_layout->addWidget(m_button_generate_new_identity);
-}
-#endif
 
 void GeneralPane::LoadConfig()
 {
   const QSignalBlocker blocker(this);
 
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
+  if (true)
   {
-    const auto track = Settings::Instance().GetAutoUpdateTrack().toStdString();
+    const auto track = AutoUpdateChecker::NormalizeUpdateTrack(
+        Settings::Instance().GetAutoUpdateTrack().toStdString());
 
-    // If the track doesn't match any known value, set to "beta" which is the
-    // default config value on Dolphin release builds.
-    if (track == AUTO_UPDATE_DISABLE_STRING)
-      SignalBlocking(m_combobox_update_track)->setCurrentIndex(AUTO_UPDATE_DISABLE_INDEX);
-    else if (track == AUTO_UPDATE_DEV_STRING)
-      SignalBlocking(m_combobox_update_track)->setCurrentIndex(AUTO_UPDATE_DEV_INDEX);
+    if (track.empty())
+      SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_DISABLE_INDEX);
+    else if (track == "releases-v3" &&
+             m_ui->autoUpdateComboBox->count() > AUTO_UPDATE_RELEASE_V3_INDEX)
+      SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_V3_INDEX);
     else
-      SignalBlocking(m_combobox_update_track)->setCurrentIndex(AUTO_UPDATE_RELEASE_INDEX);
+      SignalBlocking(m_ui->autoUpdateComboBox)->setCurrentIndex(AUTO_UPDATE_RELEASE_INDEX);
   }
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
-  SignalBlocking(m_checkbox_enable_analytics)
-      ->setChecked(Settings::Instance().IsAnalyticsEnabled());
+  SignalBlocking(m_ui->analyticsCheckBox)->setChecked(Settings::Instance().IsAnalyticsEnabled());
 #endif
+
+  int selection = qRound(Config::Get(Config::MAIN_EMULATION_SPEED) * 10);
+  if (selection < m_ui->speedLimitComboBox->count())
+    SignalBlocking(m_ui->speedLimitComboBox)->setCurrentIndex(selection);
+
+  const auto fallback = Config::Get(Config::MAIN_FALLBACK_REGION);
+  if (fallback == DiscIO::Region::NTSC_J)
+    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCJ_INDEX);
+  else if (fallback == DiscIO::Region::NTSC_U)
+    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCU_INDEX);
+  else if (fallback == DiscIO::Region::PAL)
+    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_PAL_INDEX);
+  else if (fallback == DiscIO::Region::NTSC_K)
+    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCK_INDEX);
+  else
+    SignalBlocking(m_ui->fallbackRegionComboBox)->setCurrentIndex(FALLBACK_REGION_NTSCJ_INDEX);
 }
 
 static QString UpdateTrackFromIndex(int index)
@@ -279,9 +200,34 @@ static QString UpdateTrackFromIndex(int index)
   case AUTO_UPDATE_RELEASE_INDEX:
     value = QString::fromStdString(AUTO_UPDATE_RELEASE_STRING);
     break;
-  case AUTO_UPDATE_DEV_INDEX:
-    value = QString::fromStdString(AUTO_UPDATE_DEV_STRING);
+  case AUTO_UPDATE_RELEASE_V3_INDEX:
+    value = QString::fromStdString(AUTO_UPDATE_RELEASE_V3_STRING);
     break;
+  }
+
+  return value;
+}
+
+static DiscIO::Region UpdateFallbackRegionFromIndex(int index)
+{
+  DiscIO::Region value = DiscIO::Region::Unknown;
+
+  switch (index)
+  {
+  case FALLBACK_REGION_NTSCJ_INDEX:
+    value = DiscIO::Region::NTSC_J;
+    break;
+  case FALLBACK_REGION_NTSCU_INDEX:
+    value = DiscIO::Region::NTSC_U;
+    break;
+  case FALLBACK_REGION_PAL_INDEX:
+    value = DiscIO::Region::PAL;
+    break;
+  case FALLBACK_REGION_NTSCK_INDEX:
+    value = DiscIO::Region::NTSC_K;
+    break;
+  default:
+    value = DiscIO::Region::NTSC_J;
   }
 
   return value;
@@ -291,16 +237,25 @@ void GeneralPane::OnSaveConfig()
 {
   Config::ConfigChangeCallbackGuard config_guard;
 
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
+  if (true)
   {
     Settings::Instance().SetAutoUpdateTrack(
-        UpdateTrackFromIndex(m_combobox_update_track->currentIndex()));
+        UpdateTrackFromIndex(m_ui->autoUpdateComboBox->currentIndex()));
   }
 
+#ifdef USE_DISCORD_PRESENCE
+  Config::SetBaseOrCurrent(Config::MAIN_USE_DISCORD_PRESENCE,
+                           m_ui->discordPresenceCheckBox->isChecked());
+  Discord::SetDiscordPresence();
+#endif
+
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
-  Settings::Instance().SetAnalyticsEnabled(m_checkbox_enable_analytics->isChecked());
+  Settings::Instance().SetAnalyticsEnabled(m_ui->analyticsCheckBox->isChecked());
   DolphinAnalytics::Instance().ReloadConfig();
 #endif
+  Config::SetBaseOrCurrent(
+      Config::MAIN_FALLBACK_REGION,
+      UpdateFallbackRegionFromIndex(m_ui->fallbackRegionComboBox->currentIndex()));
 }
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
@@ -329,6 +284,12 @@ void GeneralPane::AddDescriptions()
       "These codes can be configured with the Cheats Manager in the Tools menu."
       "<br><br>This setting cannot be changed while emulation is active."
       "<br><br><dolphin_emphasis>If unsure, leave this unchecked.</dolphin_emphasis>");
+  static constexpr char TR_LOAD_GAME_INTO_MEMORY_DESCRIPTION[] =
+      QT_TR_NOOP("Loads the running game into memory in the background."
+                 "<br><br>This may improve performance with slow or high-latency storage."
+                 "<br>System memory requirements will be much higher with this setting enabled."
+                 "<br><br><dolphin_emphasis>If unsure, leave this "
+                 "unchecked.</dolphin_emphasis>");
   static constexpr char TR_OVERRIDE_REGION_SETTINGS_DESCRIPTION[] =
       QT_TR_NOOP("Lets you use languages and other region-related settings that the game may not "
                  "be designed for. May cause various crashes and bugs."
@@ -349,25 +310,6 @@ void GeneralPane::AddDescriptions()
                  "<br><br>This setting cannot be changed while emulation is active."
                  "<br><br><dolphin_emphasis>If unsure, leave this checked.</dolphin_emphasis>");
 #endif
-  static constexpr char TR_UPDATE_TRACK_DESCRIPTION[] = QT_TR_NOOP(
-      "Selects which update track Dolphin uses when checking for updates at startup. If a new "
-      "update is available, Dolphin will show a list of changes made since your current version "
-      "and ask you if you want to update."
-      "<br><br>The Dev track has the latest version of Dolphin which often updates multiple times "
-      "per day. Select this track if you want the newest features and fixes."
-      "<br><br>The Releases track has an update every few months. Some reasons you might prefer to "
-      "use this track:"
-      "<br>- You prefer using versions that have had additional testing."
-      "<br>- NetPlay requires players to have the same Dolphin version, and the latest Release "
-      "version will have the most players to match with."
-      "<br>- You frequently use Dolphin's savestate system, which doesn't guarantee backward "
-      "compatibility of savestates between Dolphin versions. If this applies to you, make sure you "
-      "make an in-game save before updating (i.e. save your game in the same way you would on a "
-      "physical GameCube or Wii), then load the in-game save after updating Dolphin and before "
-      "making any new savestates."
-      "<br><br>Selecting \"Don't Update\" will prevent Dolphin from automatically checking for "
-      "updates."
-      "<br><br><dolphin_emphasis>If unsure, select Releases.</dolphin_emphasis>");
   static constexpr char TR_FALLBACK_REGION_DESCRIPTION[] =
       QT_TR_NOOP("Sets the region used for titles whose region cannot be determined automatically."
                  "<br><br>This setting cannot be changed while emulation is active.");
@@ -383,34 +325,41 @@ void GeneralPane::AddDescriptions()
                  "future statistics to be unassociated with your previous statistics.");
 #endif
 
-  m_checkbox_dualcore->SetDescription(tr(TR_DUALCORE_DESCRIPTION));
-
-  m_checkbox_cheats->SetDescription(tr(TR_CHEATS_DESCRIPTION));
-
-  m_checkbox_override_region_settings->SetDescription(tr(TR_OVERRIDE_REGION_SETTINGS_DESCRIPTION));
-
-  m_checkbox_auto_disc_change->SetDescription(tr(TR_AUTO_DISC_CHANGE_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->dualCoreCheckBox, {}, tr(TR_DUALCORE_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->cheatsCheckBox, {}, tr(TR_CHEATS_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->loadGameIntoMemoryCheckBox, {},
+                               tr(TR_LOAD_GAME_INTO_MEMORY_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->overrideRegionSettingsCheckBox, {},
+                               tr(TR_OVERRIDE_REGION_SETTINGS_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->autoDiscChangeCheckBox, {},
+                               tr(TR_AUTO_DISC_CHANGE_DESCRIPTION));
 
 #ifdef USE_DISCORD_PRESENCE
-  m_checkbox_discord_presence->SetDescription(tr(TR_DISCORD_PRESENCE_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->discordPresenceCheckBox, {},
+                               tr(TR_DISCORD_PRESENCE_DESCRIPTION));
 #endif
 
-  m_combobox_speedlimit->SetTitle(tr("Speed Limit"));
+  ConfigWidget::SetDescription(m_ui->speedLimitComboBox, tr("Speed Limit"), {});
 
-  if (AutoUpdateChecker::SystemSupportsAutoUpdates())
+  if (true)
   {
-    m_combobox_update_track->SetTitle(tr("Auto Update"));
-    m_combobox_update_track->SetDescription(tr(TR_UPDATE_TRACK_DESCRIPTION));
+#if defined(_M_X86_64) || defined(__x86_64__)
+    m_ui->autoUpdateComboBox->addItem(tr("Releases (x86-64-v3, GitHub)"));
+#endif
+    ConfigWidget::SetDescription(
+        m_ui->autoUpdateComboBox, tr("Fork Releases"),
+        tr("Check for stable fork releases. Downloads open in your browser and do not install the "
+           "stock Dolphin updater."));
   }
 
-  m_combobox_fallback_region->SetTitle(tr("Fallback Region"));
-  m_combobox_fallback_region->SetDescription(tr(TR_FALLBACK_REGION_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->fallbackRegionComboBox, tr("Fallback Region"),
+                               tr(TR_FALLBACK_REGION_DESCRIPTION));
 
 #if defined(USE_ANALYTICS) && USE_ANALYTICS
-  m_checkbox_enable_analytics->SetDescription(tr(TR_ENABLE_ANALYTICS_DESCRIPTION));
-
-  m_button_generate_new_identity->SetTitle(tr("Generate a New Statistics Identity"));
-  m_button_generate_new_identity->SetDescription(tr(TR_GENERATE_NEW_IDENTITY_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->analyticsCheckBox, {}, tr(TR_ENABLE_ANALYTICS_DESCRIPTION));
+  ConfigWidget::SetDescription(m_ui->generateIdentityButton,
+                               tr("Generate a New Statistics Identity"),
+                               tr(TR_GENERATE_NEW_IDENTITY_DESCRIPTION));
 #endif
 }
 
@@ -430,13 +379,14 @@ void GeneralPane::UpdateDescriptionsUsingHardcoreStatus()
 
   if (hardcore_enabled)
   {
-    m_combobox_speedlimit->SetDescription(
-        tr("%1<br><br>%2")
-            .arg(tr(TR_SPEEDLIMIT_DESCRIPTION))
-            .arg(tr(TR_SPEEDLIMIT_RESTRICTION_IN_HARDCORE_DESCRIPTION)));
+    ConfigWidget::SetDescription(m_ui->speedLimitComboBox, tr("Speed Limit"),
+                                 tr("%1<br><br>%2")
+                                     .arg(tr(TR_SPEEDLIMIT_DESCRIPTION))
+                                     .arg(tr(TR_SPEEDLIMIT_RESTRICTION_IN_HARDCORE_DESCRIPTION)));
   }
   else
   {
-    m_combobox_speedlimit->SetDescription(tr(TR_SPEEDLIMIT_DESCRIPTION));
+    ConfigWidget::SetDescription(m_ui->speedLimitComboBox, tr("Speed Limit"),
+                                 tr(TR_SPEEDLIMIT_DESCRIPTION));
   }
 }

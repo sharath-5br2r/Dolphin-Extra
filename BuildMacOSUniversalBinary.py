@@ -60,6 +60,13 @@ DEFAULT_CONFIG = {
     # permissions needed for ARM builds
     "codesign_identity":  "-",
 
+    # Entitlements file to use for code signing
+    "entitlements": "../Source/Core/DolphinQt/DolphinEmu.entitlements",
+
+    # Minimum macOS version for each architecture slice
+    "arm64_mac_os_deployment_target":  "11.0.0",
+    "x86_64_mac_os_deployment_target": "10.15.0",
+
     # CMake Generator to use for building
     "generator": "Unix Makefiles",
     "build_type": "Release",
