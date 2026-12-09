@@ -217,6 +217,7 @@ const Info<bool> MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC{
     {System::Main, "Core", "WiiSDCardEnableFolderSync"}, false};
 const Info<u64> MAIN_WII_SD_CARD_FILESIZE{{System::Main, "Core", "WiiSDCardFilesize"}, 0};
 const Info<bool> MAIN_WII_KEYBOARD{{System::Main, "Core", "WiiKeyboard"}, false};
+const Info<bool> MAIN_WII_FORWARDER_AUTO_SYNC{{System::Main, "Core", "WiiForwarderAutoSync"}, true};
 const Info<bool> MAIN_WIIMOTE_CONTINUOUS_SCANNING{
     {System::Main, "Core", "WiimoteContinuousScanning"}, false};
 const Info<std::string> MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES{
@@ -266,6 +267,22 @@ const Info<std::string> MAIN_GPU_DETERMINISM_MODE{{System::Main, "Core", "GPUDet
                                                   "auto"};
 const Info<s32> MAIN_OVERRIDE_BOOT_IOS{{System::Main, "Core", "OverrideBootIOS"}, -1};
 
+// PrimeHack
+const Info<bool> PRIMEHACK_ENABLE{{System::Main, "Core", "EnablePrimeHack"}, true};
+const Info<bool> PRIMEHACK_INITIAL_RUN{{System::Main, "Core", "InitialPrimeHackRun"}, false};
+const Info<bool> PRIMEHACK_PROMPT_TAB{{System::Main, "Core", "PromptPrimeHackTab"}, false};
+
+const Info<bool> PRIMEHACK_NOCLIP{{System::Main, "Core", "PrimeNoclip"}, false};
+const Info<bool> PRIMEHACK_INVULNERABILITY{{System::Main, "Core", "PrimeInvulnerability"}, false};
+const Info<bool> PRIMEHACK_SKIPMP2_PORTAL{{System::Main, "Core", "PrimeSkipMP2Portal"}, false};
+const Info<bool> PRIMEHACK_SKIPPABLE_CUTSCENES{{System::Main, "Core", "PrimeSkippableCutscenes"}, false};
+const Info<bool> PRIMEHACK_RESTORE_SCANDASH{{System::Main, "Core", "PrimeRestoreDashing"}, false};
+const Info<bool> PRIMEHACK_FRIENDVOUCHERS{{System::Main, "Core", "PrimeFriendVouchers"}, false};
+const Info<bool> PRIMEHACK_DISABLE_HUDMEMO{{System::Main, "Core", "PrimeDisableHudMemo"}, false};
+const Info<bool> PRIMEHACK_UNLOCK_HYPERMODE{{System::Main, "Core", "PrimeUnlockHypermode"}, true};
+const Info<bool> PRIMEHACK_ANYBEAM_DOOR{{System::Main, "Core", "PrimeAnybeamDoor"}, false};
+const Info<bool> PRIMEHACK_MODLOADER_ENABLED{{System::Main, "Core", "PrimeModLoader"}, false};
+
 GPUDeterminismMode GetGPUDeterminismMode()
 {
   auto mode = Config::Get(Config::MAIN_GPU_DETERMINISM_MODE);
@@ -303,6 +320,8 @@ const Info<std::string> MAIN_WII_NUS_SHOP_URL{{System::Main, "Core", "WiiNusShop
 const Info<std::string> MAIN_FULLSCREEN_DISPLAY_RES{
     {System::Main, "Display", "FullscreenDisplayRes"}, "Auto"};
 const Info<bool> MAIN_FULLSCREEN{{System::Main, "Display", "Fullscreen"}, false};
+const Info<bool> MAIN_FULLSCREEN_ON_DOUBLE_CLICK{
+    {System::Main, "Display", "FullscreenOnDoubleClick"}, false};
 const Info<bool> MAIN_RENDER_TO_MAIN{{System::Main, "Display", "RenderToMain"}, false};
 const Info<int> MAIN_RENDER_WINDOW_XPOS{{System::Main, "Display", "RenderWindowXPos"}, -1};
 const Info<int> MAIN_RENDER_WINDOW_YPOS{{System::Main, "Display", "RenderWindowYPos"}, -1};
@@ -323,7 +342,7 @@ const Info<bool> MAIN_DUMP_AUDIO_SILENT{{System::Main, "DSP", "DumpAudioSilent"}
 const Info<bool> MAIN_DUMP_UCODE{{System::Main, "DSP", "DumpUCode"}, false};
 const Info<std::string> MAIN_AUDIO_BACKEND{{System::Main, "DSP", "Backend"},
                                            AudioCommon::GetDefaultSoundBackend()};
-const Info<int> MAIN_AUDIO_VOLUME{{System::Main, "DSP", "Volume"}, 100};
+const Info<int> MAIN_AUDIO_VOLUME{{System::Main, "DSP", "Volume"}, 10};
 const Info<bool> MAIN_AUDIO_MUTED{{System::Main, "DSP", "Muted"}, false};
 const Info<bool> MAIN_AUDIO_MUTE_ON_DISABLED_SPEED_LIMIT{
     {System::Main, "DSP", "MuteOnDisabledSpeedLimit"}, false};
@@ -340,6 +359,7 @@ bool ShouldUseDPL2Decoder()
 
 const Info<std::string> MAIN_DUMP_PATH{{System::Main, "General", "DumpPath"}, ""};
 const Info<std::string> MAIN_LOAD_PATH{{System::Main, "General", "LoadPath"}, ""};
+const Info<std::string> MAIN_LAUNCHER_PATH{{System::Main, "General", "LauncherPath"}, ""};
 const Info<std::string> MAIN_RESOURCEPACK_PATH{{System::Main, "General", "ResourcePackPath"}, ""};
 const Info<std::string> MAIN_FS_PATH{{System::Main, "General", "NANDRootPath"}, ""};
 const Info<std::string> MAIN_WII_SD_CARD_IMAGE_PATH{{System::Main, "General", "WiiSDCardPath"}, ""};
@@ -362,33 +382,39 @@ static Info<std::string> MakeISOPathConfigInfo(size_t idx)
                                    ""};
 }
 
+// P+ change: Get/SetIsoPaths modified to include launcher path by default, preventing us from needing to ship Dolphin.ini
+
 std::vector<std::string> GetIsoPaths()
 {
-  size_t count = MathUtil::SaturatingCast<size_t>(Config::Get(Config::MAIN_ISO_PATH_COUNT));
   std::vector<std::string> paths;
-  paths.reserve(count);
+
+  // Always insert the launcher path
+  paths.emplace_back(File::GetUserPath(D_LAUNCHERS_IDX));
+
+  size_t count = MathUtil::SaturatingCast<size_t>(Config::Get(Config::MAIN_ISO_PATH_COUNT));
+  paths.reserve(count + 1);
+
   for (size_t i = 0; i < count; ++i)
   {
     std::string iso_path = Config::Get(MakeISOPathConfigInfo(i));
     if (!iso_path.empty())
       paths.emplace_back(std::move(iso_path));
   }
+
   return paths;
 }
 
 void SetIsoPaths(std::span<const std::string> paths)
 {
   size_t old_size = MathUtil::SaturatingCast<size_t>(Config::Get(Config::MAIN_ISO_PATH_COUNT));
-  size_t new_size = paths.size();
+  std::string launcher_path = File::GetUserPath(D_LAUNCHERS_IDX);
 
   size_t current_path_idx = 0;
+
   for (const std::string& p : paths)
   {
-    if (p.empty())
-    {
-      --new_size;
+    if (p.empty() || p == launcher_path)
       continue;
-    }
 
     Config::SetBase(MakeISOPathConfigInfo(current_path_idx), p);
     ++current_path_idx;
@@ -396,11 +422,10 @@ void SetIsoPaths(std::span<const std::string> paths)
 
   for (size_t i = current_path_idx; i < old_size; ++i)
   {
-    // TODO: This actually needs a Config::Erase().
     Config::SetBase(MakeISOPathConfigInfo(i), "");
   }
 
-  Config::SetBase(Config::MAIN_ISO_PATH_COUNT, MathUtil::SaturatingCast<int>(new_size));
+  Config::SetBase(Config::MAIN_ISO_PATH_COUNT, static_cast<int>(current_path_idx));
 }
 
 // Main.GBA
@@ -438,9 +463,10 @@ const Info<int> MAIN_NETWORK_TIMEOUT{{System::Main, "Network", "NetworkTimeout"}
 
 const Info<bool> MAIN_USE_HIGH_CONTRAST_TOOLTIPS{
     {System::Main, "Interface", "UseHighContrastTooltips"}, true};
-const Info<bool> MAIN_USE_PANIC_HANDLERS{{System::Main, "Interface", "UsePanicHandlers"}, true};
+const Info<bool> MAIN_USE_PANIC_HANDLERS{{System::Main, "Interface", "UsePanicHandlers"}, false};
 const Info<bool> MAIN_ABORT_ON_PANIC_ALERT{{System::Main, "Interface", "AbortOnPanicAlert"}, false};
 const Info<bool> MAIN_OSD_MESSAGES{{System::Main, "Interface", "OnScreenDisplayMessages"}, true};
+const Info<bool> MAIN_SHOW_ADAPTER_WARNING{{System::Main, "Interface", "ShowAdapterWarning"}, true};
 const Info<int> MAIN_OSD_FONT_SIZE{{System::Main, "Settings", "OSDFontSize"}, 13};
 const Info<bool> MAIN_SKIP_NKIT_WARNING{{System::Main, "Interface", "SkipNKitWarning"}, false};
 const Info<bool> MAIN_CONFIRM_ON_STOP{{System::Main, "Interface", "ConfirmStop"}, true};
@@ -511,6 +537,8 @@ const Info<bool> MAIN_GAMELIST_COLUMN_COMPRESSION{{System::Main, "GameList", "Co
 const Info<bool> MAIN_GAMELIST_COLUMN_TIME_PLAYED{{System::Main, "GameList", "ColumnTimePlayed"},
                                                   true};
 const Info<bool> MAIN_GAMELIST_COLUMN_TAGS{{System::Main, "GameList", "ColumnTags"}, false};
+const Info<bool> MAIN_GAMELIST_COLUMN_PHSUPPORT{{System::Main, "GameList", "ColumnPHSupport"},
+                                                true};
 
 // Main.FifoPlayer
 
@@ -524,6 +552,16 @@ const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK{{System::Main, "AutoUpdate"
                                                      Common::GetScmUpdateTrackStr()};
 const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE{{System::Main, "AutoUpdate", "HashOverride"},
                                                       ""};
+const Info<std::string> MAIN_AUTOUPDATE_SKIPPED_VERSION{
+    {System::Main, "AutoUpdate", "SkippedVersion"}, ""};
+
+// Main.CloudSync
+
+const Info<bool> MAIN_CLOUDSYNC_ENABLED{{System::Main, "CloudSync", "Enabled"}, true};
+const Info<std::string> MAIN_CLOUDSYNC_REMOTE{{System::Main, "CloudSync", "Remote"}, "Dropbox"};
+const Info<std::string> MAIN_CLOUDSYNC_REMOTE_FOLDER{{System::Main, "CloudSync", "RemoteFolder"},
+                                                     "Dolphin Cloud Saves"};
+const Info<std::string> MAIN_CLOUDSYNC_CONFIG_FILE{{System::Main, "CloudSync", "ConfigFile"}, ""};
 
 // Main.Movie
 

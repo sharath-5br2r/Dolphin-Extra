@@ -194,7 +194,7 @@ void GameTracker::AddDirectory(const QString& dir)
   m_load_thread.EmplaceItem(Command{CommandType::AddDirectory, dir});
 }
 
-void GameTracker::RemoveDirectory(const QString& dir)
+void GameTracker::RemoveWatchedDirectory(const QString& dir)
 {
   m_load_thread.EmplaceItem(Command{CommandType::RemoveDirectory, dir});
 }

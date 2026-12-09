@@ -1,0 +1,59 @@
+name: Build
+
+permissions: write-all
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+        default: ''
+      release_name:
+        required: false
+        type: string
+        default: ''
+      upstream_sha:
+        required: false
+        type: string
+        default: ''
+      release_tag:
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  android:
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  linux:
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  macos:
+    uses: ./.github/workflows/macos.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  release:
+    needs: [android, windows, linux, macos]
+    if: always() && (needs.android.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success' || needs.macos.result == 'success')
+    uses: ./.github/workflows/Release.yml
+    with:
+      release_name: ${{ inputs.release_name }}
+      upstream_sha: ${{ inputs.upstream_sha }}
+      release_tag: ${{ inputs.release_tag }}
+      version: ${{ inputs.version }}
+    secrets: inherit

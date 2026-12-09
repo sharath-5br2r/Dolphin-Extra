@@ -2,7 +2,7 @@
 <resources>
 
     <!-- Title of the app -->
-    <string name="app_name">Dolphin Emulator</string>
+    <string name="app_name">Dolphin Extra</string>
     <string name="host">app</string>
     <string name="scheme">dolphinemu</string>
 
@@ -75,12 +75,58 @@
 
     <!-- General Preference Fragment -->
     <string name="general_submenu">General</string>
+    <string name="user_data_storage">User Data Storage Location</string>
+    <string name="user_data_storage_description">Where Dolphin stores saves, settings, and other user data. Internal/SD Card/Custom requires restarting Dolphin to take effect. On Android 11+, \"All files access\" permission must be granted. For Custom Location, Dolphin creates a \"dolphin-emu\" folder inside the folder you choose.</string>
+    <string name="custom_location_unsupported">That location can\'t be used. Pick a folder on internal storage or an SD card (cloud storage isn\'t supported).</string>
+    <string name="storage_restart_title">Restart Required</string>
+    <string name="storage_restart_message">Dolphin needs to restart to apply the new storage location.</string>
+    <string name="storage_restart_button">Restart Now</string>
+    <string name="storage_permission_title">All Files Access Required</string>
+    <string name="storage_permission_needed">You have selected Internal Storage or SD Card for user data. Android 11 and above requires the \"All files access\" permission to write to this location. Dolphin will use Scoped Storage until the permission is granted.</string>
+    <string name="storage_permission_grant">Grant Permission</string>
+    <string name="storage_permission_use_scoped">Use Scoped Storage</string>
+    <string name="migrate_user_data_title">Move Existing User Data?</string>
+    <string name="migrate_user_data_message">Dolphin found existing user data in your previous storage location. Would you like to move it to the new location? Files will be deleted from the old location once they are verified. This may take a moment.</string>
+    <string name="migrate_user_data_yes">Move</string>
+    <string name="migrate_user_data_no">No Thanks</string>
+    <string name="migrate_user_data_in_progress">Moving User Data…</string>
+    <string name="migrate_user_data_progress">Preparing…</string>
+    <string name="migrate_user_data_progress_file">File %1$d of %2$d</string>
+    <string name="migrate_conflict_title">Files Already Exist</string>
+    <string name="migrate_conflict_message">The dolphin-emu folder at the new location already contains data. Replacing will delete all existing files there, then move your files from the previous location. This cannot be undone.</string>
+    <string name="migrate_conflict_replace">Replace</string>
+    <string name="migrate_conflict_keep">Keep Existing</string>
+    <string name="migrate_user_data_success_title">Migration Complete</string>
+    <string name="migrate_user_data_success_message">Your data has been moved and verified. Dolphin needs to restart to load your settings from the new location.</string>
+    <string name="migrate_user_data_failed">Migration failed or verification failed. Files have been kept in the original location.</string>
+    <string name="migrate_user_data_failed_space">Not enough free space at the destination to move your data. Free up space and try again. Files have been kept in the original location.</string>
+    <string name="migrate_user_data_failed_sdcard">SD card is not available. Reconnect it and try again. Files have been kept in the original location.</string>
     <string name="dual_core">Dual Core (speedhack)</string>
     <string name="dual_core_description">Split workload to two CPU cores instead of one. Increases speed.</string>
     <string name="enable_cheats">Enable Cheats</string>
     <string name="speed_limit">Speed Limit (0% = Unlimited)</string>
     <string name="overclock_warning">WARNING: Changing this from the default (100%) WILL break games and cause glitches. Please do not report bugs that occur with a non-default clock.</string>
     <string name="achievements_submenu">RetroAchievements</string>
+    <string name="cloud_saves_submenu">Cloud Saves</string>
+    <string name="enable_cloud_sync">Enable Cloud Save Sync</string>
+    <string name="enable_cloud_sync_description">Automatically syncs GameCube saves to and from the cloud via rclone.</string>
+    <string name="cloud_sync_remote">rclone Remote</string>
+    <string name="cloud_sync_remote_description">Name of the configured rclone remote (e.g. Dropbox, GoogleDrive). Run \"rclone listremotes\" to see available names.</string>
+    <string name="cloud_sync_remote_folder">Remote Folder Name</string>
+    <string name="cloud_sync_remote_folder_description">Folder name on the cloud remote where saves are stored.</string>
+    <string name="cloud_sync_config_file">rclone Configuration File</string>
+    <string name="cloud_sync_config_file_description">Custom path to an rclone.conf file. Leave empty to use default sandboxed storage.</string>
+    <string name="cloud_sync_test_connection">Test Connection</string>
+    <string name="cloud_sync_test_connection_description">Verify connectivity and OAuth token for the selected rclone remote.</string>
+    <string name="cloud_sync_testing">Testing cloud connection…</string>
+    <string name="cloud_sync_connected">Connected successfully!</string>
+    <string name="cloud_sync_reconnect">Authorize / Reconnect (OAuth)</string>
+    <string name="cloud_sync_reconnect_description">Run OAuth sign-in for the selected remote (fixes empty token errors).</string>
+    <string name="cloud_sync_reconnecting">Waiting for OAuth authorization…</string>
+    <string name="cloud_sync_reconnected">Remote authorized successfully.</string>
+    <string name="cloud_sync_edit_remote">Edit Remote Options</string>
+    <string name="cloud_sync_edit_remote_description">Edit name, provider type, and rclone.conf options for the selected remote.</string>
+    <string name="cloud_sync_delete_remote">Delete Remote</string>
     <string name="gamecube_submenu">GameCube</string>
     <string name="ipl_settings">IPL Settings</string>
     <string name="skip_main_menu">Skip Main Menu</string>
@@ -120,6 +166,14 @@
     <string name="wii_sd_card_file_to_folder_confirmation">You are about to unpack the content of the SD card file into the SD sync folder. All current content of the folder will be deleted. Are you sure you want to continue?</string>
     <string name="wii_converting">Converting…</string>
     <string name="wii_convert_success">Conversion done.</string>
+    <string name="wii_forwarder_auto_sync">Auto-Sync Wii Menu Channels</string>
+    <string name="wii_forwarder_auto_sync_description">Automatically create and update Wii Menu forwarder channels for Wii games in your library.</string>
+    <string name="wii_repair_channels">Repair Wii Menu Channels</string>
+    <string name="wii_repair_channels_description">Repair interrupted Wii Menu channel installs, removals, and banner icons.</string>
+    <string name="wii_repair_channels_confirmation">Repair Wii Menu forwarder channels now?</string>
+    <string name="wii_repair_channels_running">Repairing Wii Menu channels…</string>
+    <string name="wii_repair_channels_success">Wii Menu channels repaired.</string>
+    <string name="wii_repair_channels_failure">Failed to repair Wii Menu channels.</string>
     <string name="wii_convert_failure">Conversion failed.</string>
     <string name="wiimote_rumble">Wii Remote Rumble</string>
     <string name="wiimote_volume">Wii Remote Speaker Volume</string>
@@ -229,7 +283,46 @@
     <string name="texture_filtering">Texture Filtering</string>
     <string name="texture_filtering_description">Overrides the texture scaling filter selected by the game. Any option except \'Default\' will alter the look of the game\'s textures and might cause issues in a small number of games.</string>
     <string name="post_processing_shader">Post-Processing Effect</string>
-    <string name="post_processing_shader_description">Apply a post-processing effect after finishing a frame</string>
+    <string name="shader_parameters">Shader Parameters</string>
+    <string name="shader_parameters_description">Adjust the settings of the selected effect, such as scanline strength or mask type.</string>
+    <string name="shader_parameters_unavailable_no_preset">Select a post-processing effect first.</string>
+    <string name="shader_parameters_unavailable_library">Unavailable: the librashader library could not be loaded on this device.</string>
+    <string name="shader_parameters_unavailable_backend">Requires the Vulkan video backend.</string>
+    <string name="shader_parameters_title">Shader Parameters - %1$s</string>
+    <string name="shader_parameters_global_note">Note: parameter values are global. They apply to every game that uses this effect.</string>
+    <string name="shader_parameters_load_error">Could not load preset: %1$s</string>
+    <string name="shader_parameters_none">This preset has no adjustable parameters.</string>
+    <string name="shader_parameters_reset">Reset</string>
+    <string name="shader_parameters_reset_all">Reset All</string>
+    <string name="shader_parameters_range">Range: %1$s to %2$s</string>
+    <string name="shader_parameters_invalid_value">Enter a number.</string>
+    <string name="post_processing_category_all">All</string>
+    <string name="post_processing_select">Select</string>
+    <string name="post_processing_chain_empty">No shaders available. Download the shader pack first.</string>
+    <string name="post_processing_download_libretro">Download libretro Shaders</string>
+    <string name="post_processing_download_libretro_description">RetroArch slang shader pack (~50 MB) from the libretro buildbot</string>
+    <string name="post_processing_download_libretro_confirmation">This will download the libretro slang shader pack (~50 MB) and install it into your Shaders folder. Continue?</string>
+    <string name="post_processing_download_satpixie">Download CRT-SatPixie</string>
+    <string name="post_processing_download_satpixie_description">SatPixie CRT shader (small) from GitHub</string>
+    <string name="post_processing_download_satpixie_confirmation">This will download the CRT-SatPixie shader and install it into your Shaders folder. Continue?</string>
+    <string name="post_processing_downloading">Downloading shader pack…</string>
+    <string name="post_processing_download_success">Installed %1$d shader presets.</string>
+    <string name="post_processing_download_failure">Failed to download the shader pack.</string>
+    <string name="post_processing_download_retrocrisis">Download RetroCrisis GDV-NTSC</string>
+    <string name="post_processing_download_retrocrisis_description">Config-only CRT pack; downloads the libretro base if missing</string>
+    <string name="post_processing_download_retrocrisis_profile_title">Choose a display profile</string>
+    <string name="post_processing_download_lola_retro">Download Lola Retro</string>
+    <string name="post_processing_download_lola_retro_description">CRT shader pack with system presets and lite variants from GitHub; requires Vulkan</string>
+    <string name="post_processing_download_lola_retro_confirmation">This will download the Lola Retro shader pack and install it into your Shaders folder. Continue?</string>
+    <string-array name="post_processing_retrocrisis_profiles">
+        <item>1080p Flat</item>
+        <item>1440p Flat</item>
+        <item>4K Flat</item>
+        <item>1080p Curved</item>
+        <item>1440p Curved</item>
+        <item>4K Curved</item>
+        <item>720p Steam Deck</item>
+    </string-array>
     <string name="postprocessing_shader">Post Processing Shader</string>
     <string name="postprocessing_shader_description">Apply a post-processing effect after finishing a frame.</string>
     <string name="scaled_efb_copy">Scaled EFB Copy</string>
@@ -307,6 +400,8 @@
     <string name="texture_cache_to_state_description">Includes the contents of the embedded frame buffer (EFB) and upscaled EFB copies in save states. Fixes missing and/or non-upscaled textures/objects when loading states at the cost of additional save/load time.</string>
     <string name="aspect_ratio">Aspect Ratio</string>
     <string name="aspect_ratio_description">Select what aspect ratio to use when rendering</string>
+    <string name="integer_scaling">Integer Scaling</string>
+    <string name="integer_scaling_description">Scales the game image by a whole-number multiple of its rendered resolution when possible. This produces more uniform pixels at the cost of larger black borders.</string>
     <string name="shader_compilation_mode">Shader Compilation Mode</string>
     <string name="wait_for_shaders">Compile Shaders Before Starting</string>
     <string name="wait_for_shaders_description">This causes a delay when launching games, but will reduce stuttering early on.</string>
@@ -405,7 +500,7 @@
     <string name="overclock_title_description">Adjusts the emulated CPU\'s clock rate if \"Override Emulated CPU Clock Speed\" is enabled.</string>
     <string name="memory_override">Memory Override</string>
     <string name="enable_memory_size_override">Enable Emulated Memory Size Override</string>
-    <string name="enable_memory_size_override_description">Sets the amount of RAM in the emulated console to the values provided.\n\nWARNING: Enabling this will completely break many games. By default, Dolphin determines what value is required based on the game information.</string>
+    <string name="enable_memory_size_override_description">Adjusts the amount of RAM in the emulated console.\n\nWARNING: Enabling this will completely break many games. Only a small number of games can benefit from this.</string>
     <string name="main_mem1_size">MEM1 Size</string>
     <string name="main_mem2_size">MEM2 Size</string>
     <string name="gpu_options">GPU Options</string>
@@ -510,6 +605,7 @@
     <string name="grid_menu_refresh">Refresh Library</string>
     <string name="grid_menu_open_file">Open File</string>
     <string name="grid_menu_install_wad">Install WAD</string>
+    <string name="grid_menu_disc_to_wii_menu">Add Disc Image to Wii Menu…</string>
     <string name="grid_menu_import_wii_save">Import Wii Save</string>
     <string name="grid_menu_import_nand_backup">Import BootMii NAND Backup</string>
     <string name="grid_menu_online_system_update">Perform Online System Update</string>
@@ -538,6 +634,12 @@
     <string name="properties_set_default_iso">Set as Default ISO</string>
     <string name="properties_convert">Convert File</string>
     <string name="properties_system_update">Perform System Update</string>
+    <string name="properties_add_to_wii_menu">Add to Wii Menu</string>
+    <string name="properties_remove_from_wii_menu">Remove from Wii Menu</string>
+    <string name="add_to_wii_menu_success">Successfully added game to the Wii Menu.</string>
+    <string name="add_to_wii_menu_failure">Failed to add game to the Wii Menu.</string>
+    <string name="remove_from_wii_menu_success">Successfully removed game from the Wii Menu.</string>
+    <string name="remove_from_wii_menu_failure">Failed to remove game from the Wii Menu.</string>
     <string name="properties_edit_game_settings">Edit Game Settings</string>
     <string name="properties_edit_cheats">Edit Cheats</string>
     <string name="properties_clear_game_settings">Clear Game Settings and Cheats</string>
@@ -690,9 +792,15 @@ It can efficiently compress both junk data and encrypted Wii data.
     <!-- Misc -->
     <string name="enabled">Enabled</string>
     <string name="default_values">Default Values</string>
-    <string name="slider_setting_value">%.0f%2$s</string>
-    <string name="slider_setting_float_value">%.2f%2$s</string>
+    <string name="slider_setting_value" formatted="false">%.0f%2$s</string>
+    <string name="slider_setting_float_value" formatted="false">%.2f%2$s</string>
     <string name="disc_number">Disc %1$d</string>
+    <string name="collapse_multi_disc_games">Collapse Multi-Disc Games into a Single Entry</string>
+    <string name="collapse_multi_disc_games_description">Shows the discs of a multi-disc game as a single library entry and asks which disc to start when you launch it. Different game revisions and regions remain separate.</string>
+    <string name="select_disc">Select Disc</string>
+    <string name="disc_properties">Disc Properties…</string>
+    <string name="disc_selection_label">Disc %1$d — %2$s</string>
+    <string name="multi_disc_count">%1$d discs</string>
     <string name="replug_gc_adapter">GameCube Adapter couldn\'t be opened. Please re-plug the device.</string>
     <string name="disabled_gc_overlay_notice">The selected GameCube controller is set to \"None\"</string>
     <string name="ignore_warning_alert_messages">Ignore for this session</string>
@@ -807,7 +915,6 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="stereoscopy_off">Off</string>
     <string name="stereoscopy_side_by_side">Side-by-Side</string>
     <string name="stereoscopy_top_and_bottom">Top-and-Bottom</string>
-    <string name="stereoscopy_anaglyph">Anaglyph</string>
 
     <!-- Aspect Ratio Preference -->
     <string name="aspect_ratio_auto">Auto</string>
@@ -934,16 +1041,35 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="system_driver_desc">The GPU driver that is part of the OS.</string>
 
     <!-- Custom GPU drivers -->
-    <string name="gpu_driver_dialog_title">Select the GPU driver for Dolphin</string>
-    <string name="gpu_driver_dialog_system">Default</string>
-    <string name="gpu_driver_dialog_install">Install driver</string>
-    <string name="gpu_driver_dialog_uninstall_done">Successfully switched to the system driver</string>
     <string name="gpu_driver_submenu">GPU Driver</string>
+    <string name="gpu_driver_header_gpu">GPU: %1$s · Vulkan %2$s · driver %3$s</string>
+    <string name="gpu_driver_header_gpu_unknown">GPU: unknown (system driver could not be probed)</string>
+    <string name="gpu_driver_recommended">Recommended source: %1$s</string>
+    <string name="gpu_driver_recommended_system">The system driver is recommended for this GPU</string>
+    <string name="gpu_driver_installed_header">Installed drivers</string>
+    <string name="gpu_driver_active_suffix">● Active</string>
+    <string name="gpu_driver_install_from_file">Install from file…</string>
+    <string name="gpu_driver_install_from_file_description">Install a driver package (zip) from your device</string>
+    <string name="gpu_driver_download">Download drivers…</string>
+    <string name="gpu_driver_download_description">Browse driver packages published by community sources on GitHub</string>
+    <string name="gpu_driver_download_fetching">Fetching driver list…</string>
+    <string name="gpu_driver_download_pick_source">Choose a source</string>
+    <string name="gpu_driver_download_source">%1$s (%2$d)</string>
+    <string name="gpu_driver_download_source_recommended">%1$s (%2$d) · Recommended</string>
+    <string name="gpu_driver_download_pick_asset">Choose a driver</string>
+    <string name="gpu_driver_download_action">Download</string>
+    <string name="gpu_driver_downloading">Downloading driver…</string>
+    <string name="gpu_driver_download_failed">Could not download the driver list or package. Check your connection and try again.</string>
+    <string name="gpu_driver_use">Use this driver</string>
+    <string name="gpu_driver_delete">Delete</string>
+    <string name="gpu_driver_deleted">Deleted %1$s</string>
+    <string name="gpu_driver_selected">Now using %1$s</string>
     <string name="gpu_driver_install_inprogress">Installing the GPU driver…</string>
     <string name="gpu_driver_install_success">GPU driver installed successfully</string>
     <string name="gpu_driver_install_invalid_archive">Failed to unzip the provided driver package</string>
     <string name="gpu_driver_install_missing_metadata">The supplied driver package is invalid due to missing metadata.</string>
     <string name="gpu_driver_install_invalid_metadata">The supplied driver package contains invalid metadata, it may be corrupted.</string>
+    <string name="gpu_driver_install_missing_library">The supplied driver package does not contain the driver library named in its metadata.</string>
     <string name="gpu_driver_install_unsupported_android_version">Your device doesn\'t meet the minimum Android version requirements for the supplied driver.</string>
     <string name="gpu_driver_install_already_installed">The supplied driver package is already installed.</string>
     <string name="gpu_driver_install_file_not_found">The selected file could not be found or accessed.</string>
@@ -995,6 +1121,9 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="achievements_leaderboard_tracker_enabled">Show Leaderboard Tracker</string>
     <string name="achievements_challenge_indicators_enabled">Show Challenge Indicators</string>
     <string name="achievements_progress_enabled">Enable Progress Notifications</string>
+    <string name="achievements_offline_queue_enabled">Queue Submissions While Offline</string>
+    <string name="achievements_offline_queue_enabled_description">Saves achievement unlocks and leaderboard entries earned without a network connection, and submits them together once the connection returns. Saved submissions are kept even if you close the game or the app.</string>
+    <string name="achievements_offline_queue_pending">%1$s\n\nWaiting to be submitted: %2$d</string>
     <string name="achievements_sound_enabled">Play Sounds for Notifications</string>
     <string name="achievements_username">Username</string>
     <string name="achievements_password">Password</string>
@@ -1002,7 +1131,6 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="achievements_logout">Log Out</string>
     <string name="achievements_login_in_progress">Logging In</string>
     <string name="achievements_login_failed">Login Failed</string>
-
     <!-- Netplay -->
     <string name="netplay_setup_title">Netplay Setup</string>
     <string name="netplay_connection_type">Connection type</string>
@@ -1068,6 +1196,64 @@ It can efficiently compress both junk data and encrypted Wii data.
     <string name="netplay_address_share">Share address</string>
     <string name="netplay_address_retry">Retry</string>
     <string name="netplay_transfer_progress">%1$s/%2$s MiB</string>
+    <string name="netplay_brawl_music_off">Client Side Music Off</string>
+    <string name="netplay_spectator_mode">Spectator</string>
+    <string name="netplay_minimum_buffer">Minimum buffer</string>
+    <string name="netplay_player_buffer">Player buffer</string>
     <string name="netplay_local_network_permission_info">Dolphin needs permission to connect to devices on a local network. If you only want to use netplay over the internet, the permission is not required.</string>
     <string name="netplay_give_permission">Give permission</string>
+    <!-- Memory Card Sync (features/memcardsync) -->
+    <string name="memcard_sync_submenu">Memory Card Sync</string>
+    <string name="memcard_sync_intro">Keeps the saves on your GameCube memory cards in step with your other devices, through cloud storage you own (Amazon S3 or any S3-compatible service). Works with Dolphin on your computers and other Android devices.</string>
+    <string name="memcard_sync_unavailable">This build of Dolphin has no memory card sync.</string>
+    <string name="memcard_sync_enabled">Sync Memory Cards</string>
+    <string name="memcard_sync_enabled_description">Newer saves from your other devices are put on the cards before a game starts; your saves upload as Dolphin writes them, and when you leave the app.</string>
+    <string name="memcard_sync_storage">Storage</string>
+    <string name="memcard_sync_storage_description">Bucket and folder, e.g. s3://my-saves/emusync/v1?region=eu-west-1. Use the same on every device.</string>
+    <string name="memcard_sync_access_key_id">Access Key ID</string>
+    <string name="memcard_sync_access_key_id_description">From your storage provider. A key that can only read and write this bucket is enough.</string>
+    <string name="memcard_sync_secret">Secret Access Key</string>
+    <string name="memcard_sync_secret_description">Kept encrypted with a key in this device\'s Keystore. The show button displays it; enter a new one to replace it.</string>
+    <string name="memcard_sync_passphrase">Encryption Passphrase</string>
+    <string name="memcard_sync_passphrase_description">Optional. Encrypts your saves on this device before they upload. For storage that is already encrypted, enter the passphrase used when it was set up. Use the same on every device; it can\'t be recovered. Clear the field to remove it.</string>
+    <string name="memcard_sync_device_name">Device Name</string>
+    <string name="memcard_sync_device_name_description">How this device appears in a save\'s history on your other devices.</string>
+    <string name="memcard_sync_saved">Saved</string>
+    <string name="memcard_sync_not_set">Not set</string>
+    <string name="memcard_sync_no_passphrase">No passphrase saved</string>
+    <string name="memcard_sync_now">Sync Now</string>
+    <string name="memcard_sync_now_started">Syncing…</string>
+    <string name="memcard_sync_status_connecting">Connecting to the storage…</string>
+    <string name="memcard_sync_status_off">Off.</string>
+    <string name="memcard_sync_status_incomplete">Not syncing: fill in the storage, access key ID and secret access key.</string>
+    <string name="memcard_sync_status_running">Syncing. Nothing has changed yet.</string>
+    <string name="memcard_sync_cards_help">The cards in slots A and B are synced, raw memory cards and GCI folders alike, one card per slot and region: slot A\'s USA card here and on your computer is the same card. When a save changed on two devices, the newest wins and the other stays in the save\'s history. Wii saves are not synced.</string>
+    <string name="app_updates_header">App Updates</string>
+    <string name="app_updates_check_at_startup">Check for updates on startup</string>
+    <string name="app_updates_check_at_startup_description">Automatically check GitHub Releases for newer versions of Dolphin Extra when the app starts.</string>
+    <string name="app_updates_check_now">Check for updates now</string>
+    <string name="app_updates_check_now_description">Check GitHub Releases immediately, including previously skipped versions.</string>
+    <string name="app_updates_checking">Checking for updates…</string>
+    <string name="app_updates_up_to_date">Dolphin Extra is up to date.</string>
+    <string name="app_updates_found">Update %1$s is available. Return to the library to install it.</string>
+    <string name="app_updates_no_apk">The latest release does not include an Android APK.</string>
+    <string name="app_updates_unreachable">Could not reach GitHub to check for updates.</string>
+    <string name="app_update_available">Dolphin Extra %1$s is available</string>
+    <string name="app_update_current_version">Installed: %1$s • Download: %2$s</string>
+    <string name="app_update_downloading">Downloading Dolphin Extra %1$s…</string>
+    <string name="app_update_verifying">Verifying update package…</string>
+    <string name="app_update_needs_permission">Allow Dolphin Extra to install updates from this source.</string>
+    <string name="app_update_permission_instructions">Settings → Apps → Special app access → Install unknown apps → Dolphin Extra</string>
+    <string name="app_update_installing">Installing Dolphin Extra %1$s…</string>
+    <string name="app_update_failed_download">Download failed. Check your connection and try again.</string>
+    <string name="app_update_failed_verify">The downloaded APK failed verification and was not installed.</string>
+    <string name="app_update_failed_installer">Android could not install the update.</string>
+    <string name="app_update_action_update">Update</string>
+    <string name="app_update_action_whats_new">What\'s new</string>
+    <string name="app_update_action_skip">Skip</string>
+    <string name="app_update_action_open_settings">Open settings</string>
+    <string name="app_update_action_try_again">Try again</string>
+    <string name="app_update_action_close">Close</string>
+    <string name="app_update_whats_new_title">What\'s new in %1$s</string>
+    <string name="app_update_no_notes">No release notes were provided for this release.</string>
 </resources>

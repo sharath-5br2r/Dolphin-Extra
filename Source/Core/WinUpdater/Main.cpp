@@ -5,6 +5,7 @@
 #include <ShlObj.h>
 #include <shellapi.h>
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -15,7 +16,22 @@
 #include "UpdaterCommon/UI.h"
 #include "UpdaterCommon/UpdaterCommon.h"
 
-// Refer to docs/autoupdate_overview.md for a detailed overview of the autoupdate process
+namespace
+{
+std::filesystem::path ExtractInstallTargetDir(const std::vector<std::string>& args,
+                                              const std::filesystem::path& fallback_dir)
+{
+  constexpr std::string_view kPrefix = "--install-base-path=";
+  for (size_t i = 0; i < args.size(); ++i)
+  {
+    if (args[i].starts_with(kPrefix))
+      return StringToPath(args[i].substr(kPrefix.size()));
+    if (args[i] == "--install-base-path" && i + 1 < args.size())
+      return StringToPath(args[i + 1]);
+  }
+  return fallback_dir;
+}
+}  // namespace
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow)
 {
@@ -23,13 +39,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
   {
     MessageBoxW(nullptr,
                 L"This updater is not meant to be launched directly. Configure Auto-Update in "
-                "Dolphin's settings instead.",
+                L"Dolphin's settings instead.",
                 L"Error", MB_ICONERROR);
     return 1;
   }
-
-  // Test for write permissions
-  bool need_admin = false;
 
   auto path = Common::GetModuleName(hInstance);
   if (!path)
@@ -38,10 +51,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     return 1;
   }
 
+  std::vector<std::string> args = Common::CommandLineToUtf8Argv(pCmdLine);
+  const std::filesystem::path check_dir =
+      ExtractInstallTargetDir(args, std::filesystem::path(*path).parent_path());
+
+  bool need_admin = false;
   const auto test_fh = ::CreateFileW(
-      (std::filesystem::path(*path).parent_path() / "directory_writable_check.tmp").c_str(),
-      GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-      FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+      (check_dir / "directory_writable_check.tmp").c_str(), GENERIC_WRITE, 0, nullptr,
+      CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
 
   if (test_fh == INVALID_HANDLE_VALUE)
     need_admin = true;
@@ -52,8 +69,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
   {
     if (IsUserAnAdmin())
     {
-      MessageBox(nullptr, L"Failed to write to directory despite administrator privileges.",
-                 L"Error", MB_ICONERROR);
+      MessageBoxW(nullptr, L"Failed to write to directory despite administrator privileges.",
+                  L"Error", MB_ICONERROR);
       return 1;
     }
 
@@ -61,8 +78,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     ShellExecuteW(nullptr, L"runas", path->c_str(), pCmdLine, nullptr, SW_SHOW);
     return 0;
   }
-
-  std::vector<std::string> args = Common::CommandLineToUtf8Argv(pCmdLine);
 
   return RunUpdater(args) ? 0 : 1;
 }

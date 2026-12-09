@@ -28,7 +28,7 @@ public:
   bool GetTASInputFocus() const;
 
   void SetMainWindowHandle(void* handle);
-  void SetRenderHandle(void* handle);
+  void SetRenderHandle(void* handle, void* input_handle = nullptr);
   void SetRenderFocus(bool focus);
   void SetRenderFullFocus(bool focus);
   void SetRenderFullscreen(bool fullscreen);
@@ -44,6 +44,7 @@ signals:
   void JitProfileDataWiped();
   void PPCSymbolsChanged();
   void PPCBreakpointsChanged();
+  void UpdateAndRecenterCursor(bool locked);
 
 private:
   Host();
