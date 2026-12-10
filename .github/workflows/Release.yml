@@ -1,0 +1,267 @@
+name: Release
+
+permissions: write-all
+
+on:
+  workflow_call:
+    inputs:
+      release_name:
+        required: false
+        type: string
+        default: ''
+      upstream_sha:
+        required: false
+        type: string
+        default: ''
+      release_tag:
+        required: false
+        type: string
+        default: ''
+      version:
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: ./release-files
+          pattern: "*-build"
+          merge-multiple: true
+
+      - name: Generate Release Notes
+        id: notes
+        run: |
+          set -euo pipefail
+          UPSTREAM_SHA="${{ inputs.upstream_sha }}"
+
+          echo "Dolphin Extra is an unofficial community-maintained Dolphin build. It includes downstream fork features and project-specific changes." > release_notes.md
+          echo "" >> release_notes.md
+
+          if [ -n "$UPSTREAM_SHA" ] && [ "$UPSTREAM_SHA" != "null" ]; then
+              echo "Synced with upstream Dolphin \`master\` at commit [\`${UPSTREAM_SHA:0:10}\`](https://github.com/dolphin-emu/dolphin/commit/${UPSTREAM_SHA})." >> release_notes.md
+              echo "" >> release_notes.md
+          fi
+
+          echo "This is an unofficial community build, not affiliated with the Dolphin team." >> release_notes.md
+          echo "" >> release_notes.md
+          python3 - <<'PY'
+          from pathlib import Path
+
+          files = sorted(path for path in Path("release-files").iterdir() if path.is_file())
+          build_types = {
+              ".appimage": ("AppImage", "Linux", "Portable desktop app; includes its runtime dependencies."),
+              ".flatpak": ("Flatpak bundle", "Linux", "Install with Flatpak."),
+              ".tar.gz": ("Linux archive (.tar.gz)", "Linux", "Portable archive; FFmpeg is statically linked."),
+              ".zip": ("Windows archive", "Windows", "Extract the archive and run `dolphin-emu.exe`."),
+              ".dmg": ("macOS package", "macOS", "Disk image for macOS."),
+              ".pkg": ("macOS package", "macOS", "Installer package for macOS."),
+              ".apk": ("Android package (.apk)", "Android", "Choose the package matching your device."),
+          }
+          variants = (
+              ("x86_64-v3", "x86-64-v3"),
+              ("x86_64", "x86-64 baseline"),
+              ("aarch64", "ARM64"),
+              ("arm64-v8a", "ARM64"),
+              ("armeabi-v7a", "ARMv7"),
+          )
+
+          rows = {}
+          for path in files:
+              name = path.name.lower()
+              kind = next((spec for suffix, spec in build_types.items() if name.endswith(suffix)), None)
+              if kind is None:
+                  continue
+              label, platform, notes = kind
+              key = (label, platform, notes)
+              found = [display for token, display in variants if token in name]
+              if not found and label == "macOS package":
+                  found = ["Universal" if "universal" in name else "macOS"]
+              rows.setdefault(key, set()).update(found)
+
+          with open("release_notes.md", "a") as notes:
+              notes.write("\n## Build downloads\n\n")
+              if rows:
+                  notes.write("| Build | Platform | CPU variants | Notes |\n| --- | --- | --- | --- |\n")
+                  for (label, platform, detail), cpus in sorted(rows.items()):
+                      cpu_text = ", ".join(sorted(cpus)) if cpus else "See artifact filename"
+                      notes.write(f"| {label} | {platform} | {cpu_text} | {detail} |\n")
+                  notes.write("\nCPU-tuned builds require a compatible processor; the baseline build has broader compatibility.\n")
+              else:
+                  notes.write("No build artifacts were successfully uploaded for this release.\n")
+          PY
+
+      - name: Generate build.json
+        env:
+          RELEASE_NAME: ${{ inputs.release_name }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          VERSION: ${{ inputs.version || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import os, json, glob, subprocess, zipfile, re
+
+          build_json = {}
+          def detect_os(text):
+              clean = (text or "").lower()
+              if any(x in clean for x in ["macos", "mac", "darwin", "osx", ".dmg", ".pkg"]):
+                  return "macOS"
+              if any(x in clean for x in ["windows", "win", ".exe", ".msi"]):
+                  return "Windows"
+              if any(x in clean for x in ["linux", "ubuntu", "debian", ".appimage", ".deb", ".rpm"]):
+                  return "Linux"
+              return "Android"
+
+          files = sorted(glob.glob("./release-files/*"))
+          changelog = open("release_notes.md").read() if os.path.exists("release_notes.md") else ""
+          release_version = os.environ.get("VERSION") or os.environ.get("RELEASE_NAME", "")
+
+          for filepath in files:
+              filename = os.path.basename(filepath)
+              if filename in ("build.json", "release_notes.md"):
+                  continue
+              ext = os.path.splitext(filename)[1].lstrip(".")
+              file_os = detect_os(filename)
+              is_apk = ext.lower() == "apk"
+
+              lower_name = filename.lower()
+              arch = "universal"
+              if "arm64-v8a" in lower_name:
+                  arch = "arm64-v8a"
+              elif "aarch64" in lower_name or "arm64" in lower_name:
+                  arch = "arm64" if not is_apk else "arm64-v8a"
+              elif "x86_64" in lower_name or "x64" in lower_name:
+                  arch = "x86_64"
+              elif "v7a" in lower_name or "arm32" in lower_name:
+                  arch = "armeabi-v7a"
+
+              min_sdk = ""
+              version_code = ""
+              native_libraries = []
+              densities = []
+
+              if is_apk:
+                  # Inspect APK using aapt2/aapt if available, else zipfile
+                  try:
+                      aapt = subprocess.run(["which", "aapt2"], capture_output=True, text=True).stdout.strip() or subprocess.run(["which", "aapt"], capture_output=True, text=True).stdout.strip()
+                      if not aapt:
+                          android_home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+                          candidates = sorted(glob.glob(f"{android_home}/build-tools/*/aapt2")) + sorted(glob.glob(f"{android_home}/build-tools/*/aapt"))
+                          if candidates:
+                              aapt = candidates[-1]
+                      if aapt:
+                          out = subprocess.run([aapt, "dump", "badging", filepath], capture_output=True, text=True).stdout
+                          m_sdk = re.search(r"(?:sdkVersion|minSdkVersion):\x27([^\x27]+)\x27", out)
+                          if m_sdk:
+                              min_sdk = m_sdk.group(1)
+                          m_version = re.search(r"versionCode=\x27([^\x27]+)\x27", out)
+                          if m_version:
+                              version_code = m_version.group(1)
+                          m_den = re.search(r"densities:\s*(.+)", out)
+                          if m_den:
+                              densities = re.findall(r"\x27([^\x27]+)\x27", m_den.group(1))
+                          m_nat = re.search(r"native-code:\s*(.+)", out)
+                          if m_nat:
+                              native_libraries = re.findall(r"\x27([^\x27]+)\x27", m_nat.group(1))
+                  except Exception as e:
+                      print(f"aapt dump failed: {e}")
+
+                  if not native_libraries and zipfile.is_zipfile(filepath):
+                      try:
+                          with zipfile.ZipFile(filepath, "r") as z:
+                              libs = set()
+                              for f in z.namelist():
+                                  if f.startswith("lib/") and "/" in f[4:]:
+                                      libs.add(f.split("/")[1])
+                              if libs:
+                                  native_libraries = sorted(list(libs))
+                      except Exception as e:
+                          print(f"zip inspection failed: {e}")
+
+              variant = None
+              sub_variant = None
+              entry_key = "dolphin-extra"
+              package_name = "org.dolphinemu.dolphinemu"
+              asset_obj = {
+                  "name": filename,
+                  "arch": arch,
+                  "ext": f".{ext}" if ext else "",
+                  "os": file_os,
+                  "skippedPatches": [],
+                  "failedPatches": []
+              }
+              if is_apk:
+                  asset_obj["package_name"] = package_name
+                  if min_sdk:
+                      asset_obj["min_sdk"] = min_sdk
+                  if version_code:
+                      asset_obj["version_code"] = version_code
+                  if densities:
+                      asset_obj["densities"] = densities
+                  if native_libraries:
+                      asset_obj["native_libraries"] = native_libraries
+
+              meta_item = {
+                  "name": entry_key,
+                  "version": release_version,
+                  "patches": "dolphin-extra",
+                  "changelog": changelog,
+                  "changelog_urls": [],
+                  "changelogs": [],
+                  "package_name": package_name if is_apk else "",
+                  "display_name": "Dolphin Emulator",
+                  "patches_source": "",
+                  "engine_brand": "",
+                  "patch_brand": "",
+                  "variant": None,
+                  "sub_variant": None,
+                  "assets": [asset_obj]
+              }
+              if entry_key in build_json:
+                  build_json[entry_key]["assets"].append(asset_obj)
+                  if is_apk and not build_json[entry_key]["package_name"]:
+                      build_json[entry_key]["package_name"] = package_name
+              else:
+                  build_json[entry_key] = meta_item
+
+          with open("build.json", "w") as f:
+              json.dump(build_json, f, indent=2)
+          '
+          python3 .github/workflows/scripts/generate_build_manifest.py
+          cp build.json ./release-files/build.json
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: "${{ inputs.release_tag }}"
+          name: "${{ inputs.release_name }}"
+          target_commitish: master
+          prerelease: false
+          make_latest: true
+          files: ./release-files/*
+          body_path: release_notes.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag sync marker
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "sync/${{ inputs.upstream_sha }}"
+          git push origin "sync/${{ inputs.upstream_sha }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  trigger_cleanup:
+    needs: [release]
+    if: ${{ needs.release.result == 'success' }}
+    uses: ./.github/workflows/cleanup.yml
+    secrets: inherit

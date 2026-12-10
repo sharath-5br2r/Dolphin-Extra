@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Core/Core.h"
+#include "Common/BigPicture/PresentationState.h"
 
 #include <algorithm>
 #include <atomic>
@@ -41,6 +42,7 @@
 #include "Core/Boot/Boot.h"
 #include "Core/BootManager.h"
 #include "Core/CPUThreadConfigCallback.h"
+#include "Core/CommonTitles.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/ConfigManager.h"
 #include "Core/CoreTiming.h"
@@ -54,6 +56,7 @@
 #include "Core/HW/EXI/EXI.h"
 #include "Core/HW/GBAPad.h"
 #include "Core/HW/GCKeyboard.h"
+#include "Core/HW/GCMemcard/CloudSync.h"
 #include "Core/HW/GCPad.h"
 #include "Core/HW/HW.h"
 #include "Core/HW/SystemTimers.h"
@@ -646,6 +649,14 @@ static void EmuThread(Core::System& system, std::unique_ptr<BootParameters> boot
   Common::ScopeGuard wiifs_guard{[&boot_session_data] {
     Core::CleanUpWiiFileSystemContents(boot_session_data);
     boot_session_data.InvokeWiiSyncCleanup();
+
+    const u64 running_title_id = SConfig::GetInstance().GetTitleID();
+    if (running_title_id != 0 && running_title_id != Titles::SYSTEM_MENU)
+    {
+      const std::string local_nand_data_path =
+          Common::GetTitleDataPath(running_title_id, Common::FromWhichRoot::Configured);
+      Memcard::PushWiiSaveToCloud(running_title_id, local_nand_data_path);
+    }
   }};
   if (system.IsWii())
     Core::InitializeWiiFileSystemContents(savegame_redirect, boot_session_data);
@@ -811,6 +822,7 @@ static void RestoreStateAndUnlock(Core::System& system, const bool unpause_on_un
     return;
 
   system.GetDSP().GetDSPEmulator()->UnpauseAndUnlock();
+  system.GetFifo().RestoreState(false);
   ResetRumble();
 
   // CPU is unlocked last because CPU::RestoreStateAndUnlock contains the synchronization mechanism
@@ -1027,14 +1039,15 @@ void DoFrameStep(Core::System& system)
 
 void UpdateInputGate(bool require_focus, bool require_full_focus)
 {
-  // If the user accepts background input, controls should pass even if an on screen interface is on
+  // Background input may bypass focus checks. Explicit modal capture remains unconditional.
   const bool focus_passes =
       !require_focus ||
       ((Host_RendererHasFocus() || Host_TASInputHasFocus()) && !Host_UIBlocksControllerState());
   // Ignore full focus if we don't require basic focus
   const bool full_focus_passes =
       !require_focus || !require_full_focus || (focus_passes && Host_RendererHasFullFocus());
-  ControlReference::SetInputGate(focus_passes && full_focus_passes);
+  ControlReference::SetInputGate(focus_passes && full_focus_passes &&
+                                 !BigPicture::GetPresentationState().IsModal());
 }
 
 CPUThreadGuard::CPUThreadGuard(Core::System& system)

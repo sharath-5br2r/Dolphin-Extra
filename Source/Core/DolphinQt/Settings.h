@@ -14,6 +14,7 @@
 #include "Common/HookableEvent.h"
 #include "Core/Config/MainSettings.h"
 #include "DiscIO/Enums.h"
+#include "DolphinQt/ApplicationTheme.h"
 
 namespace Core
 {
@@ -39,6 +40,8 @@ class Settings final : public QObject
   Q_OBJECT
 
 public:
+  static constexpr bool DEFAULT_PREFERRED_VIEW_IS_LIST = false;
+
   Settings(const Settings&) = delete;
   Settings& operator=(const Settings&) = delete;
   Settings(Settings&&) = delete;
@@ -60,19 +63,7 @@ public:
   void SetUserStyleName(const QString& stylesheet_name);
   QString GetUserStyleName() const;
 
-  enum class StyleType : int
-  {
-    System = 0,
-    Light = 1,
-    Dark = 2,
-    User = 3,
-    FusionLight = 4,
-    FusionDarkGray = 5,
-    FusionDark = 6,
-
-    MinValue = 0,
-    MaxValue = 6,
-  };
+  using StyleType = ApplicationTheme::Type;
 
   void SetStyleType(StyleType type);
   StyleType GetStyleType() const;
@@ -103,7 +94,10 @@ public:
   void SetPreferredView(bool list);
   QString GetDefaultGame() const;
   void SetDefaultGame(const QString& path);
+  QString GetLauncherPath() const;
+  void SetLauncherPath(QString path);
   void RefreshGameList();
+  void RefreshMetadata();
   void NotifyRefreshGameListStarted();
   void NotifyRefreshGameListComplete();
   void NotifyMetadataRefreshComplete();
@@ -153,6 +147,9 @@ public:
   // Cheats
   bool GetCheatsEnabled() const;
 
+  bool GetPrimeEnabled() const;
+  void SetPrimeEnabled(bool enabled);
+
   // Debug
   void SetRegistersVisible(bool enabled);
   bool IsRegistersVisible() const;
@@ -192,6 +189,7 @@ signals:
   void PathAdded(const QString&);
   void PathRemoved(const QString&);
   void DefaultGameChanged(const QString&);
+  void LauncherPathChanged(const QString&);
   void GameListRefreshRequested();
   void GameListRefreshStarted();
   void GameListRefreshCompleted();
@@ -203,6 +201,7 @@ signals:
   void LockCursorChanged();
   void KeepWindowOnTopChanged(bool top);
   void NANDRefresh();
+  void WiiForwarderAutoSyncEnabled();
   void RegistersVisibilityChanged(bool visible);
   void ThreadsVisibilityChanged(bool visible);
   void LogVisibilityChanged(bool visible);
@@ -210,6 +209,7 @@ signals:
   void ToolBarVisibilityChanged(bool visible);
   void WidgetLockChanged(bool locked);
   void EnableCheatsChanged(bool enabled);
+  void EnablePrimeChanged(bool _t1);
   void WatchVisibilityChanged(bool visible);
   void BreakpointsVisibilityChanged(bool visible);
   void CodeVisibilityChanged(bool visible);
