@@ -10,6 +10,7 @@ set(MZ_PKCRYPT OFF)
 set(MZ_WZAES OFF)
 set(MZ_OPENSSL OFF)
 set(MZ_LIBBSD OFF)
+set(MZ_ZLIB_FLAVOR "zlib")
 set(SKIP_INSTALL_ALL ON)
 
 if(Iconv_TYPE STREQUAL Bundled)

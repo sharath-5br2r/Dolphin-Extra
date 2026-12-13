@@ -214,6 +214,7 @@ jobs:
           done
 
           git clone --depth 1 --branch v6.5.6 https://github.com/KDE/breeze.git /tmp/breeze
+          sed -i 's/add_library(Qt::OpenGL ALIAS Qt6::OpenGL)/if(TARGET Qt6::OpenGL)\n  add_library(Qt::OpenGL ALIAS Qt6::OpenGL)\nendif()/' /tmp/breeze/CMakeLists.txt
           cmake -S /tmp/breeze -B /tmp/breeze/build -GNinja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix" \
