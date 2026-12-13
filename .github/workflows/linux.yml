@@ -261,7 +261,12 @@ jobs:
           export PATH="$QT_ROOT_DIR/bin:$PATH"
           export LD_LIBRARY_PATH="/tmp/kf6-prefix/lib:/tmp/kf6-prefix/lib/x86_64-linux-gnu:/tmp/kf6-prefix/lib/aarch64-linux-gnu:$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH:-}"
           export QMAKE="$QT_ROOT_DIR/bin/qmake6"
-          ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun --appdir="$GITHUB_WORKSPACE"/squashfs-root/ --plugin qt --output appimage || true
+          ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun \
+            --appdir="$GITHUB_WORKSPACE"/squashfs-root/ \
+            --desktop-file="$GITHUB_WORKSPACE"/squashfs-root/dolphin-emu.desktop \
+            --icon-file="$GITHUB_WORKSPACE"/squashfs-root/dolphin-emu.svg \
+            --plugin qt \
+            --output appimage || true
 
           BUILT_APPIMAGE=$(ls *.AppImage 2>/dev/null | head -n 1)
           if [ -n "$BUILT_APPIMAGE" ]; then
