@@ -1,51 +1,141 @@
 # Maintainer: Sharath
-pkgname=dolphin-extra
-pkgver=2609b.0
+# Adapted from dolphin-emu-git AUR PKGBUILD (Daniel Peukert <daniel@peukert.cc>)
+
+_projectname='dolphin'
+if [[ "${OPTIMIZE,,}" == "on" ]]; then
+	warning "Enabling Optimised Build, The binary might run only on your device only"
+	_mainpkgname="$_projectname-extra-optimized"
+else
+	_mainpkgname="$_projectname-extra"
+fi
+_toolpkgname="$_projectname-extra-tool"
+pkgbase="$_mainpkgname-git"
+pkgname=("$pkgbase" "$_toolpkgname-git")
+pkgver=2606.2714
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
-arch=('x86_64')
+_pkgdescappend=' - git version'
+arch=('x86_64' 'aarch64')
 url='https://github.com/sharath-5br2r/Dolphin-Extra'
 license=('GPL-2.0-or-later')
-provides=('dolphin-emu')
-conflicts=('dolphin-emu')
 depends=(
-  alsa-lib bluez-libs bzip2 curl enet ffmpeg glslang hicolor-icon-theme
-  hidapi libevdev libgl libpulse libspng libusb libx11 libxi libxrandr
-  lz4 lzo miniupnpc pugixml qt6-base qt6-svg sdl3 sfml speexdsp systemd-libs
-  xxhash xz zlib zlib-ng zstd
+	# Based on the repo package
+	'alsa-lib' 'bluez-libs' 'bzip2' 'curl' 'enet' 'ffmpeg' 'fmt' 'glibc'
+	'glslang' 'hidapi' 'libevdev' 'libgcc' 'libgl' 'libpulse' 'libspng'
+	'libstdc++' 'libusb' 'libx11' 'libxi' 'libxrandr' 'lz4' 'lzo' 'pugixml'
+	'qt6-base' 'sdl3' 'sfml' 'speexdsp' 'systemd-libs' 'xxhash' 'xz' 'zlib'
+	'zlib-ng' 'zstd'
+	# Additional dependencies to replace vendored deps
+	'cubeb' 'libiconv' 'llvm' 'minizip-ng'
 )
 makedepends=(
-  alsa-lib cmake git glslang libevdev libpulse miniupnpc ninja pkgconf python
-  qt6-base qt6-svg vulkan-headers
+	'cmake' 'git' 'miniupnpc' 'ninja' 'python' 'qt6-svg' 'vulkan-headers'
 )
-source=("git+https://github.com/sharath-5br2r/Dolphin-Extra.git")
-sha256sums=('SKIP')
+if [[ "${OPTIMIZE,,}" == "on" ]]; then
+	makedepends+=('clang')
+fi
+checkdepends=('gtest')
+optdepends=('pulseaudio: PulseAudio backend')
+if [[ "${OPTIMIZE,,}" == "on" ]]; then
+	options=('lto')
+else
+	options=('!lto')
+fi
+source=()
+b2sums=()
+
+_sourcedirectory="$pkgbase"
+
+prepare() {
+	ln -sfn "$startdir" "$srcdir/$_sourcedirectory"
+}
 
 pkgver() {
-  cd "$srcdir/Dolphin-Extra"
-  local tag count
-  tag=$(git tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n1)
-  tag=${tag:-2609b}
-  count=$(git rev-list --count "$tag..HEAD")
-  printf '%s.%s\n' "$tag" "$count"
+	cd "$startdir"
+	local tag count
+	tag=$(git tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n1)
+	count=$(git rev-list --count "$tag..HEAD")
+	printf '%s.%s\n' "$tag" "$count"
 }
 
 build() {
-  cmake -S "$srcdir/Dolphin-Extra" -B "$srcdir/build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/usr \
-    -DCMAKE_C_COMPILER=clang \
-    -DCMAKE_CXX_COMPILER=clang++ \
-    -DUSE_SYSTEM_LIBS=ON \
-    -DENABLE_AUTOUPDATE=OFF \
-    -DENABLE_QT_UPDATER=OFF \
-    -DENABLE_TESTS=OFF \
-    -DENABLE_CLI_TOOL=ON
-  cmake --build "$srcdir/build"
+	cd "$srcdir/$_sourcedirectory/"
+
+	local _cmake_args=(
+		-DCMAKE_BUILD_TYPE=Release
+		-DCMAKE_SKIP_RPATH=ON
+		-DCMAKE_INSTALL_PREFIX='/usr'
+		-DDISTRIBUTOR='github.com/sharath-5br2r/Dolphin-Extra'
+		-DENABLE_AUTOUPDATE=OFF
+		-DENABLE_QT_UPDATER=OFF
+		-DENABLE_TESTS=OFF
+		-DENABLE_CLI_TOOL=ON
+		-DUSE_SYSTEM_LIBS=ON
+		-DUSE_SYSTEM_LIBMGBA=OFF
+		-DUSE_SYSTEM_MBEDTLS=OFF
+		-Wno-dev
+	)
+	if [[ "${OPTIMIZE,,}" == "on" ]]; then
+		CFLAGS+=" -march=native -O3"
+		CXXFLAGS+=" -march=native -O3"
+		_cmake_args+=(
+			-DCMAKE_C_COMPILER=clang
+			-DCMAKE_CXX_COMPILER=clang++
+			-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
+		)
+	fi
+
+	cmake -S '.' -B 'build-archpkg/' -G Ninja "${_cmake_args[@]}"
+	cmake --build 'build-archpkg/'
 }
 
-package() {
-  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
-  install -Dm644 "$srcdir/Dolphin-Extra/COPYING" "$pkgdir/usr/share/licenses/$pkgname/COPYING"
-  install -Dm644 "$srcdir/Dolphin-Extra/Readme.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+check() {
+	cd "$srcdir/$_sourcedirectory/"
+	_checkversion="$(git describe | cut --delimiter='-' --fields=1-2)"
+
+	_checkoutput="$(QT_QPA_PLATFORM='offscreen' "$srcdir/$_sourcedirectory/build-archpkg/Binaries/$_projectname-emu" --version)"
+	printf '%s\n' "$_checkoutput"
+	printf '%s\n' "$_checkoutput" | grep -q -E "^${_projectname^}( Extra)?( \[.+\])? ${_checkversion}(-dirty)?(-ICC)?$"
 }
+
+_package_main() {
+	pkgdesc="$pkgdesc$_pkgdescappend"
+	depends+=(
+		'hicolor-icon-theme' 'miniupnpc' 'qt6-svg'
+	)
+	provides=("$_projectname-emu")
+	conflicts=("$_projectname-emu")
+
+	cd "$srcdir/$_sourcedirectory/"
+	DESTDIR="$pkgdir" cmake --install 'build-archpkg/'
+	install -Dm644 'Data/51-usb-device.rules' "$pkgdir/usr/lib/udev/rules.d/51-usb-device.rules"
+	install -Dm644 'build-archpkg/Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml' "$pkgdir/usr/share/metainfo/org.DolphinEmu.dolphin-emu.metainfo.xml"
+
+	rm -rf "$pkgdir/usr/bin/$_projectname-tool"
+}
+
+package_dolphin-extra-git() {
+	_package_main
+}
+
+package_dolphin-extra-optimized-git() {
+	_package_main
+}
+
+_package_tool() {
+	pkgdesc="$pkgdesc - CLI-based utility for functions such as managing disc images$_pkgdescappend"
+	provides=("$_projectname-emu-tool")
+	conflicts=("$_projectname-emu-tool")
+
+	cd "$srcdir/$_sourcedirectory/"
+	install -Dm755 "build-archpkg/Binaries/$_projectname-tool" "$pkgdir/usr/bin/$_projectname-tool"
+}
+
+package_dolphin-extra-tool-git() {
+	_package_tool
+}
+
+package_dolphin-extra-tool-optimized-git() {
+	_package_tool
+}
+
