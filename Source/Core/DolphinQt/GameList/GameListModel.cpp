@@ -293,7 +293,19 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
     if (supp_level != GameSupportLevel::NotApplicable)
     {
       if (role == Qt::DisplayRole)
-        return tr("PrimeHack");
+      {
+        switch (supp_level)
+        {
+        case GameSupportLevel::Supported:
+          return tr("PrimeHack (✓)");
+        case GameSupportLevel::PartiallySupported:
+          return tr("PrimeHack (~)");
+        case GameSupportLevel::Unsupported:
+          return tr("PrimeHack (✗)");
+        default:
+          return tr("PrimeHack");
+        }
+      }
       if (role == Qt::DecorationRole)
         return Resources::GetResourceIcon(GetIconNameForSupportLevel(supp_level));
       if (role == SORT_ROLE)
