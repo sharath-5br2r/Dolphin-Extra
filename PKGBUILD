@@ -5,13 +5,14 @@ _projectname='dolphin'
 if [[ "${OPTIMIZE,,}" == "on" ]]; then
 	warning "Enabling Optimised Build, The binary might run only on your device only"
 	_mainpkgname="$_projectname-extra-optimized"
+	_toolpkgname="$_projectname-extra-tool-optimized"
 else
 	_mainpkgname="$_projectname-extra"
+  _toolpkgname="$_projectname-extra-tool"
 fi
-_toolpkgname="$_projectname-extra-tool"
 pkgbase="$_mainpkgname-git"
 pkgname=("$pkgbase" "$_toolpkgname-git")
-pkgver=2606.2714
+pkgver=2606.3703
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 _pkgdescappend=' - git version'
@@ -62,7 +63,7 @@ build() {
 	cd "$srcdir/$_sourcedirectory/"
 
 	local _cmake_args=(
-		-DCMAKE_BUILD_TYPE=Release
+		-DCMAKE_BUILD_TYPE=RelWithDebInfo
 		-DCMAKE_SKIP_RPATH=ON
 		-DCMAKE_INSTALL_PREFIX='/usr'
 		-DDISTRIBUTOR='github.com/sharath-5br2r/Dolphin-Extra'
