@@ -275,7 +275,7 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
   case Column::PrimeHackSupport:
   {
     const std::string& game_id = game.GetGameID();
-    const bool is_rio_game = game_id.starts_with("GYQ");
+    const bool is_rio_game = game_id.starts_with("GYQ") || game_id.starts_with("GFT");
     if (is_rio_game)
     {
       if (role == Qt::DisplayRole)
