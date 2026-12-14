@@ -185,7 +185,9 @@ jobs:
 
       - name: Push master branch
         if: ${{ github.event.inputs.skip_sync != 'true' }}
-        run: git push origin master --force
+        run: |
+          git push origin master --force
+          git push origin --tags
 
       - name: Compute release version metadata
         id: version_info

@@ -121,6 +121,7 @@ jobs:
             -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
             -DENABLE_AUTOUPDATE=ON \
             -DDOLPHIN_RELEASE_BUILD=ON \
+            ${{ inputs.version != '' && format('-DDOLPHIN_WC_DESCRIBE={0}', inputs.version) || '' }} \
             -DCMAKE_C_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" \
@@ -146,7 +147,7 @@ jobs:
           path: |
             ${{ github.workspace }}/style-prefix
             /tmp/kf6-prefix
-          key: kf6-breeze-styles-${{ matrix.arch }}-v6.20.0-v6.5.6-qt6.12
+          key: kf6-breeze-styles-${{ matrix.arch }}-v6.20.0-v6.5.6-qt6.12-v2
 
       - name: Build Kvantum and Breeze Qt 6 styles
         if: steps.cache-styles.outputs.cache-hit != 'true'
@@ -222,6 +223,7 @@ jobs:
             -DBUILD_TESTING=OFF -DBUILD_QT5=OFF -DBUILD_QT6=ON \
             -DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON -DBUILD_CURSOR=OFF \
             -DWITH_DECORATIONS=OFF -DWITH_WALLPAPERS=OFF \
+            -DKDE_INSTALL_QTPLUGINDIR=plugins \
             -DCMAKE_CXX_FLAGS=-Wno-error=shadow
           cmake --build /tmp/breeze/build --parallel 2
           cmake --install /tmp/breeze/build
@@ -247,6 +249,13 @@ jobs:
           mkdir -p squashfs-root
           cp -a build/install/usr $GITHUB_WORKSPACE/squashfs-root/
           cp -a style-prefix/. "$GITHUB_WORKSPACE/squashfs-root/usr/"
+          for pdir in "$GITHUB_WORKSPACE"/squashfs-root/usr/lib/*/plugins "$GITHUB_WORKSPACE"/squashfs-root/usr/lib/plugins; do
+            if [ -d "$pdir" ]; then
+              mkdir -p "$GITHUB_WORKSPACE/squashfs-root/usr/plugins"
+              cp -a "$pdir"/. "$GITHUB_WORKSPACE/squashfs-root/usr/plugins/"
+              rm -rf "$pdir"
+            fi
+          done
           if [ -f Data/dolphin-emu.svg ]; then
             cp Data/dolphin-emu.svg ./squashfs-root/dolphin-emu.svg
           fi
