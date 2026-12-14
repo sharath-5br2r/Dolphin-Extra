@@ -147,7 +147,7 @@ jobs:
           path: |
             ${{ github.workspace }}/style-prefix
             /tmp/kf6-prefix
-          key: kf6-breeze-styles-${{ matrix.arch }}-v6.20.0-v6.5.6-qt6.12-v2
+          key: kf6-breeze-styles-${{ matrix.arch }}-v6.20.0-v6.5.6-qt6.12-v3
 
       - name: Build Kvantum and Breeze Qt 6 styles
         if: steps.cache-styles.outputs.cache-hit != 'true'
@@ -227,6 +227,16 @@ jobs:
             -DCMAKE_CXX_FLAGS=-Wno-error=shadow
           cmake --build /tmp/breeze/build --parallel 2
           cmake --install /tmp/breeze/build
+
+          git clone --depth 1 --branch v6.5.6 https://github.com/KDE/plasma-integration.git /tmp/plasma-integration
+          cmake -S /tmp/plasma-integration -B /tmp/plasma-integration/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/style-prefix" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR;/tmp/kf6-prefix;$GITHUB_WORKSPACE/style-prefix" \
+            -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
+            -DBUILD_TESTING=OFF -DBUILD_QT5=OFF -DBUILD_QT6=ON \
+            -DKDE_INSTALL_QTPLUGINDIR=plugins
+          cmake --build /tmp/plasma-integration/build --parallel 2
+          cmake --install /tmp/plasma-integration/build
 
       - name: Package Linux Dolphin (AppImage + tar.gz)
         run: |
