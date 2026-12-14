@@ -63,3 +63,7 @@ CMakeUserPresets.json
 /dist/
 /*.log
 **/__pycache__/
+
+# Ignore arch linux pkgs and rpms
+*.rpm
+*.pkg.tar*
