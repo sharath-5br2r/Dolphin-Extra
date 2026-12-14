@@ -20,9 +20,9 @@
 #elif defined(__APPLE__)
 #define NORMAL_USER_DIR "Library/Application Support/Dolphin"
 #elif defined(ANDROID)
-#define NORMAL_USER_DIR "/sdcard/project-rio"
+#define NORMAL_USER_DIR "/sdcard/dolphin-emu"
 #else
-#define NORMAL_USER_DIR "project-rio"
+#define NORMAL_USER_DIR "dolphin-emu"
 #endif
 
 // The portable user directory
