@@ -296,10 +296,8 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
       {
         switch (supp_level)
         {
-        case GameSupportLevel::Supported:
+        case GameSupportLevel::FullySupported:
           return tr("PrimeHack (✓)");
-        case GameSupportLevel::PartiallySupported:
-          return tr("PrimeHack (~)");
         case GameSupportLevel::Unsupported:
           return tr("PrimeHack (✗)");
         default:
