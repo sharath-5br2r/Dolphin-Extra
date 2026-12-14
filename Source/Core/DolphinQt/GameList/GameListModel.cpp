@@ -273,27 +273,36 @@ QVariant GameListModel::data(const QModelIndex& index, int role) const
     }
     break;
   case Column::PrimeHackSupport:
-    if (role == Qt::DecorationRole)
+  {
+    const std::string& game_id = game.GetGameID();
+    const bool is_rio_game = game_id.starts_with("GYQ");
+    if (is_rio_game)
     {
-      GameSupportLevel supp_level = GetGameSupportLevel(game);
-      if (supp_level != GameSupportLevel::NotApplicable)
-      {
+      if (role == Qt::DisplayRole)
+        return tr("Project Rio");
+      if (role == Qt::DecorationRole)
+        return Resources::GetResourceIcon("rating_5");
+      if (role == SORT_ROLE)
+        return 100;
+      if (role == Qt::ToolTipRole)
+        return tr("Supported by Project Rio");
+      break;
+    }
+
+    GameSupportLevel supp_level = GetGameSupportLevel(game);
+    if (supp_level != GameSupportLevel::NotApplicable)
+    {
+      if (role == Qt::DisplayRole)
+        return tr("PrimeHack");
+      if (role == Qt::DecorationRole)
         return Resources::GetResourceIcon(GetIconNameForSupportLevel(supp_level));
-      }
-    }
-    if (role == SORT_ROLE)
-    {
-      return static_cast<int>(GetGameSupportLevel(game));
-    }
-    if (role == Qt::ToolTipRole)
-    {
-      GameSupportLevel supp_level = GetGameSupportLevel(game);
-      if (supp_level != GameSupportLevel::NotApplicable)
-      {
+      if (role == SORT_ROLE)
+        return static_cast<int>(supp_level);
+      if (role == Qt::ToolTipRole)
         return QString::fromStdString(std::string(SupportLevelToolTip(supp_level)));
-      }
     }
     break;
+  }
   default:
     break;
   }
@@ -335,7 +344,7 @@ QVariant GameListModel::headerData(int section, Qt::Orientation orientation, int
   case Column::Tags:
     return tr("Tags");
   case Column::PrimeHackSupport:
-    return tr("PrimeHack Support");
+    return tr("Game Specific Mod Support");
   default:
     break;
   }

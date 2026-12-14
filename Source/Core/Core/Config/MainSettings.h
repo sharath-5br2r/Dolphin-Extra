@@ -253,6 +253,7 @@ extern const Info<bool> MAIN_ABORT_ON_PANIC_ALERT;
 extern const Info<bool> MAIN_OSD_MESSAGES;
 extern const Info<bool> MAIN_SHOW_ADAPTER_WARNING;
 extern const Info<int> MAIN_OSD_FONT_SIZE;
+extern const Info<bool> MAIN_OSD_CLIP_PLAYER_NAMES;
 extern const Info<bool> MAIN_SKIP_NKIT_WARNING;
 extern const Info<bool> MAIN_CONFIRM_ON_STOP;
 

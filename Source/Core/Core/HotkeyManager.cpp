@@ -45,6 +45,9 @@ constexpr std::array<const char*, NUM_HOTKEYS> s_hotkey_labels{{
 #ifdef USE_RETRO_ACHIEVEMENTS
     _trans("Open Achievements"),
 #endif  // USE_RETRO_ACHIEVEMENTS
+    _trans("Drain Buffer Golf Mode"),
+    _trans("Snap Chat to Left Pillar"),
+    _trans("Snap Chat to Right Pillar"),
 
     _trans("Volume Down"),
     _trans("Volume Up"),
@@ -333,9 +336,9 @@ struct HotkeyGroupInfo
 
 constexpr std::array<HotkeyGroupInfo, NUM_HOTKEY_GROUPS> s_groups_info = {
 #ifdef USE_RETRO_ACHIEVEMENTS
-    {{_trans("General"), HK_OPEN, HK_OPEN_ACHIEVEMENTS},
+    {{_trans("General"), HK_OPEN, HK_CHAT_SNAP_RIGHT},
 #else   // USE_RETRO_ACHIEVEMENTS
-    {{_trans("General"), HK_OPEN, HK_REQUEST_GOLF_CONTROL},
+    {{_trans("General"), HK_OPEN, HK_CHAT_SNAP_RIGHT},
 #endif  // USE_RETRO_ACHIEVEMENTS
      {_trans("Volume"), HK_VOLUME_DOWN, HK_VOLUME_TOGGLE_MUTE},
      {_trans("Emulation Speed"), HK_DECREASE_EMULATION_SPEED, HK_TOGGLE_THROTTLE},
@@ -477,11 +480,13 @@ void HotkeyManager::LoadDefaults(const ControllerInterface& ciface)
   set_key_expression(HK_STEP_OUT, hotkey_string({"Shift", "F11"}));
   set_key_expression(HK_BP_TOGGLE, hotkey_string({"Shift", "F9"}));
   set_key_expression(HK_SCREENSHOT, "F9");
+  set_key_expression(HK_FULLSCREEN, "=");
   set_key_expression(HK_WIIMOTE1_CONNECT, hotkey_string({"Alt", "F5"}));
   set_key_expression(HK_WIIMOTE2_CONNECT, hotkey_string({"Alt", "F6"}));
   set_key_expression(HK_WIIMOTE3_CONNECT, hotkey_string({"Alt", "F7"}));
   set_key_expression(HK_WIIMOTE4_CONNECT, hotkey_string({"Alt", "F8"}));
   set_key_expression(HK_BALANCEBOARD_CONNECT, hotkey_string({"Alt", "F9"}));
+  set_key_expression(HK_DRAIN_GOLF_BUFFER, "SPACE");
 #ifdef _WIN32
   set_key_expression(HK_TOGGLE_THROTTLE, "TAB");
 #else

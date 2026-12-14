@@ -18,6 +18,18 @@ enum class MessageType
 {
   NetPlayPing,
   NetPlayBuffer,
+  NetPlayDesync,
+  CurrentFielder,
+  CurrentBatter,
+  TrainingModeFielderCoordinates,
+  TrainingModeBallCoordinates,
+  TrainingModeBatting,
+  GameStateInfo,
+  GameStatePreviousPlayInfo,
+  GameStatePreviousPlayResult,
+  DraftTimer,
+  TrainingModeGolfing,
+  QuickMatchBattingOrder,
 
   // This entry must be kept last so that persistent typed messages are
   // displayed before other messages
@@ -27,6 +39,7 @@ enum class MessageType
 namespace Color
 {
 constexpr u32 CYAN = 0xFF00FFFF;
+constexpr u32 BLUE = 0xFF477CFF;
 constexpr u32 GREEN = 0xFF00FF00;
 constexpr u32 RED = 0xFFFF0000;
 constexpr u32 YELLOW = 0xFFFFFF30;

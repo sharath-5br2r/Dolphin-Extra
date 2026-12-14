@@ -49,7 +49,7 @@ NetPlaySetupDialog::NetPlaySetupDialog(const GameListModel& game_list_model, QWi
   const std::string index_region = Config::Get(Config::NETPLAY_INDEX_REGION);
   const std::string index_name = Config::Get(Config::NETPLAY_INDEX_NAME);
   const std::string index_password = Config::Get(Config::NETPLAY_INDEX_PASSWORD);
-  const std::string nickname = Config::Get(Config::NETPLAY_NICKNAME);
+  const std::string nickname = Config::Get(Config::NETPLAY_INDEX_NAME);
   const std::string traversal_choice = Config::Get(Config::NETPLAY_TRAVERSAL_CHOICE);
   const int connect_port = Config::Get(Config::NETPLAY_CONNECT_PORT);
   const int host_port = Config::Get(Config::NETPLAY_HOST_PORT);
@@ -155,7 +155,7 @@ void NetPlaySetupDialog::SaveSettings()
 {
   Config::ConfigChangeCallbackGuard config_guard;
 
-  Config::SetBaseOrCurrent(Config::NETPLAY_NICKNAME, m_ui->nicknameEdit->text().toStdString());
+  Config::SetBaseOrCurrent(Config::NETPLAY_INDEX_NAME, m_ui->nicknameEdit->text().toStdString());
   Config::SetBaseOrCurrent(m_ui->connectionTypeCombo->currentIndex() == 0 ?
                                Config::NETPLAY_ADDRESS :
                                Config::NETPLAY_HOST_CODE,

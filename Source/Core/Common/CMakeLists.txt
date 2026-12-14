@@ -159,8 +159,11 @@ add_library(common
   SPSCQueue.h
   StringUtil.cpp
   StringUtil.h
+  TimeUtil.cpp
+  TimeUtil.h
   SymbolDB.cpp
   SymbolDB.h
+  TagSet.h
   Thread.cpp
   Thread.h
   Timer.cpp

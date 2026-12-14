@@ -753,7 +753,7 @@ void MenuBar::AddListColumnsMenu()
       {tr("Compression"), &Config::MAIN_GAMELIST_COLUMN_COMPRESSION},
       {tr("Time Played"), &Config::MAIN_GAMELIST_COLUMN_TIME_PLAYED},
       {tr("Tags"), &Config::MAIN_GAMELIST_COLUMN_TAGS},
-      {tr("PrimeHack Support"), &Config::MAIN_GAMELIST_COLUMN_PHSUPPORT}};
+      {tr("Game Specific Mod Support"), &Config::MAIN_GAMELIST_COLUMN_PHSUPPORT}};
 
   QActionGroup* column_group = new QActionGroup(this);
   m_cols_menu = m_ui.menuListColumns;

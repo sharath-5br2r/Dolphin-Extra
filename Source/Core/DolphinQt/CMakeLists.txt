@@ -174,6 +174,8 @@ add_executable(dolphin-emu
   Achievements/AchievementsWindow.cpp
   Achievements/AchievementsWindow.h
   Achievements/AchievementsWindow.ui
+  Config/AddLocalPlayers.cpp
+  Config/AddLocalPlayers.h
   Config/ARCodeWidget.cpp
   Config/ARCodeWidget.h
   Config/CheatCodeEditor.cpp
@@ -248,6 +250,8 @@ add_executable(dolphin-emu
   Config/Graphics/ShaderPresetPickerDialog.h
   Config/GraphicsModListWidget.cpp
   Config/GraphicsModListWidget.h
+  Config/TexturePackManagerDialog.cpp
+  Config/TexturePackManagerDialog.h
   Config/GraphicsModWarningWidget.cpp
   Config/GraphicsModWarningWidget.h
   Config/HardcoreWarningWidget.cpp
@@ -256,6 +260,10 @@ add_executable(dolphin-emu
   Config/Graphics/PrimeWidget.h
   Config/InfoWidget.cpp
   Config/InfoWidget.h
+  Config/LocalPlayersWindow.cpp
+  Config/LocalPlayersWindow.h
+  Config/LocalPlayersWidget.cpp
+  Config/LocalPlayersWidget.h
   Config/LogConfigWidget.cpp
   Config/LogConfigWidget.h
   Config/LogWidget.cpp

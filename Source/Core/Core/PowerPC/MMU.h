@@ -291,7 +291,7 @@ private:
         : address(address_), result(result_), wi(wi_)
     {
     }
-    bool Success() const { return result <= TranslateAddressResultEnum::PAGE_TABLE_TRANSLATED; }
+    bool Pass() const { return result <= TranslateAddressResultEnum::PAGE_TABLE_TRANSLATED; }
   };
 
   union EffectiveAddress

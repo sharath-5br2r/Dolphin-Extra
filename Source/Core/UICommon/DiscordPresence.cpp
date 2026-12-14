@@ -55,8 +55,8 @@ void HandleDiscordJoin(const char* join_secret)
   if (event_handler == nullptr)
     return;
 
-  if (Config::IsDefaultValue(Config::NETPLAY_NICKNAME))
-    Config::SetCurrent(Config::NETPLAY_NICKNAME, username);
+  if (Config::IsDefaultValue(Config::NETPLAY_INDEX_NAME))
+    Config::SetCurrent(Config::NETPLAY_INDEX_NAME, username);
 
   std::string secret(join_secret);
 

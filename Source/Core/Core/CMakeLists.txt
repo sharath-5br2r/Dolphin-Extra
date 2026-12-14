@@ -498,8 +498,19 @@ add_library(core
   IOS/WFS/WFSI.h
   IOS/WFS/WFSSRV.cpp
   IOS/WFS/WFSSRV.h
+  TrackerAdr.h
   LibusbUtils.cpp
   LibusbUtils.h
+  MSB_StatTracker.cpp
+  MSB_StatTracker.h
+  MSB_GenerateQuickMatchSetupGeckoCode.cpp
+  MSB_GenerateQuickMatchSetupGeckoCode.h
+  MSB_HUDStateLoader.cpp
+  MSB_HUDStateLoader.h
+  LocalPlayers.cpp
+  LocalPlayers.h
+  LocalPlayersConfig.cpp
+  LocalPlayersConfig.h
   MemTools.cpp
   MemTools.h
   Movie.cpp

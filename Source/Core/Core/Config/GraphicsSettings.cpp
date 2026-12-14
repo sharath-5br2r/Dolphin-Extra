@@ -54,6 +54,9 @@ const Info<bool> GFX_MOVABLE_PERFORMANCE_METRICS{
     {System::GFX, "Settings", "MovablePerformanceMetrics"}, false};
 const Info<int> GFX_PERF_SAMP_WINDOW{{System::GFX, "Settings", "PerfSampWindowMS"}, 1000};
 const Info<bool> GFX_SHOW_NETPLAY_PING{{System::GFX, "Settings", "ShowNetPlayPing"}, false};
+const Info<bool> GFX_SHOW_PLAYER_NAMES{{System::GFX, "Settings", "ShowPlayerNames"}, true};
+const Info<bool> GFX_TRAINING_MODE{{System::GFX, "Settings", "TrainingModeOverlay"}, false};
+const Info<bool> GFX_DRAFT_TIMER{{System::GFX, "Settings", "DraftTimer"}, true};
 const Info<bool> GFX_SHOW_NETPLAY_MESSAGES{{System::GFX, "Settings", "ShowNetPlayMessages"}, false};
 const Info<bool> GFX_LOG_RENDER_TIME_TO_FILE{{System::GFX, "Settings", "LogRenderTimeToFile"},
                                              false};
@@ -69,6 +72,18 @@ const Info<int> GFX_TEXTURE_PNG_COMPRESSION_LEVEL{
     {System::GFX, "Settings", "TexturePNGCompressionLevel"}, 6};
 const Info<bool> GFX_HIRES_TEXTURES{{System::GFX, "Settings", "HiresTextures"}, false};
 const Info<bool> GFX_CACHE_HIRES_TEXTURES{{System::GFX, "Settings", "CacheHiresTextures"}, false};
+const Info<std::string> GFX_TEXTURE_PACK{{System::GFX, "Settings", "TexturePack"}, ""};
+// Pipe-delimited ordered list of active texture pack folder names (top of list = highest priority).
+// Replaces the legacy single-value GFX_TEXTURE_PACK; the legacy value is migrated on first run
+// (see HiresTextures.cpp) and then cleared.
+const Info<std::string> GFX_TEXTURE_PACKS_ACTIVE{
+    {System::GFX, "Settings", "TexturePacksActive"}, ""};
+// Per-game pipe-delimited active pack lists. Replaces GFX_TEXTURE_PACKS_ACTIVE; on first run
+// HiresTextures::Update seeds these from the legacy key (and then clears it).
+const Info<std::string> GFX_TEXTURE_PACKS_BASEBALL{
+    {System::GFX, "Settings", "TexturePacksActiveBaseball"}, ""};
+const Info<std::string> GFX_TEXTURE_PACKS_GOLF{
+    {System::GFX, "Settings", "TexturePacksActiveGolf"}, ""};
 const Info<bool> GFX_DUMP_EFB_TARGET{{System::GFX, "Settings", "DumpEFBTarget"}, false};
 const Info<bool> GFX_DUMP_XFB_TARGET{{System::GFX, "Settings", "DumpXFBTarget"}, false};
 const Info<bool> GFX_DUMP_FRAMES_AS_IMAGES{{System::GFX, "Settings", "DumpFramesAsImages"}, false};

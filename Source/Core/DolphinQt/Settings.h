@@ -182,6 +182,7 @@ public:
   bool IsAnalyticsEnabled() const;
   void SetAnalyticsEnabled(bool enabled);
 
+
 signals:
   void ConfigChanged();
   void EmulationStateChanged(Core::State new_state);
