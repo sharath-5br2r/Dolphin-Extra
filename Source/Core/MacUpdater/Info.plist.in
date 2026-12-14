@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>Dolphin Updater</string>
 	<key>CFBundleIconFile</key>
-	<string>ProjectRio.icns</string>
+	<string>Dolphin.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>org.dolphin-emu.updater</string>
 	<key>CFBundleInfoDictionaryVersion</key>
