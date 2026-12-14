@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Download All Artifacts
         uses: actions/download-artifact@v8
@@ -38,6 +40,8 @@ jobs:
 
       - name: Generate Release Notes
         id: notes
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
           UPSTREAM_SHA="${{ inputs.upstream_sha }}"
@@ -96,6 +100,35 @@ jobs:
                   notes.write("\nCPU-tuned builds require a compatible processor; the baseline build has broader compatibility.\n")
               else:
                   notes.write("No build artifacts were successfully uploaded for this release.\n")
+
+              import os, re, subprocess
+              release_tag = os.environ.get("RELEASE_TAG", "").strip()
+              tag_re = re.compile(r"^v\d{4}[a-zA-Z]?-\d+$")
+              all_tags = subprocess.check_output(
+                  ["git", "tag", "--sort=-v:refname"], text=True
+              ).splitlines()
+              matching_tags = [t for t in all_tags if tag_re.match(t)]
+
+              prev_tag = None
+              if release_tag and release_tag in matching_tags:
+                  idx = matching_tags.index(release_tag)
+                  if idx + 1 < len(matching_tags):
+                      prev_tag = matching_tags[idx + 1]
+              elif matching_tags:
+                  prev_tag = matching_tags[0]
+
+              end_ref = release_tag if (release_tag and subprocess.run(
+                  ["git", "rev-parse", "--verify", "--quiet", release_tag],
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+              ).returncode == 0) else "HEAD"
+
+              if prev_tag:
+                  commits = subprocess.check_output(
+                      ["git", "log", f"{prev_tag}..{end_ref}", "--pretty=format:- `%h` %s", "--no-merges"],
+                      text=True
+                  ).strip()
+                  notes.write(f"\n## Changelog ({prev_tag}..{release_tag or end_ref})\n\n")
+                  notes.write(commits + "\n" if commits else "No changes.\n")
           PY
 
       - name: Generate build.json
