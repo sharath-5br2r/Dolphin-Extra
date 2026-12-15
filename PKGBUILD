@@ -12,7 +12,7 @@ else
 fi
 pkgbase="$_mainpkgname-git"
 pkgname=("$pkgbase" "$_toolpkgname-git")
-pkgver=2606.3703
+pkgver=2609b.3284
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 _pkgdescappend=' - git version'
