@@ -9,7 +9,6 @@
 #include <optional>
 #include <string.h>
 #ifdef _WIN32
-#include <iphlpapi.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 typedef SSIZE_T ssize_t;

@@ -246,35 +246,22 @@ static VersionCheckResult OSVersionCheck(const BuildInfo& build_info)
   return result;
 }
 
-static std::optional<BuildInfos> InitBuildInfos(const std::vector<TodoList::UpdateOp>& to_update,
-                                                const std::string& install_base_path,
-                                                const std::string& temp_dir)
+static std::optional<BuildInfos> InitBuildInfos(const std::string& staged_root,
+                                                const std::string& install_base_path)
 {
-  const auto op_it = std::ranges::find(to_update, "build_info.txt", &TodoList::UpdateOp::filename);
-  if (op_it == to_update.cend())
-    return {};
-
-  const auto op = *op_it;
-  std::string build_info_path =
-      temp_dir + DIR_SEP + HexEncode(op.new_hash.data(), op.new_hash.size());
+  const std::string staged_build_info = staged_root + DIR_SEP + "build_info.txt";
   std::string build_info_content;
-  if (!File::ReadFileToString(build_info_path, build_info_content) ||
-      op.new_hash != ComputeHash(build_info_content))
-  {
-    LogToFile("Failed to read %s\n.", build_info_path.c_str());
-    return {};
-  }
+  if (!File::ReadFileToString(staged_build_info, build_info_content))
+    return std::nullopt;
+
   BuildInfos build_infos;
   build_infos.next = Platform::BuildInfo(build_info_content);
 
-  build_info_path = install_base_path + DIR_SEP + "build_info.txt";
+  const std::string current_build_info = install_base_path + DIR_SEP + "build_info.txt";
   build_infos.current = Platform::BuildInfo();
-  if (File::ReadFileToString(build_info_path, build_info_content))
-  {
-    if (op.old_hash != ComputeHash(build_info_content))
-      LogToFile("Using modified existing BuildInfo %s.\n", build_info_path.c_str());
+  if (File::ReadFileToString(current_build_info, build_info_content))
     build_infos.current = Platform::BuildInfo(build_info_content);
-  }
+
   return build_infos;
 }
 
@@ -315,15 +302,12 @@ static bool CheckBuildInfo(const BuildInfos& build_infos)
   return true;
 }
 
-bool VersionCheck(const std::vector<TodoList::UpdateOp>& to_update,
-                  const std::string& install_base_path, const std::string& temp_dir)
+bool VersionCheck(const std::string& staged_root, const std::string& install_base_path)
 {
-  auto build_infos = InitBuildInfos(to_update, install_base_path, temp_dir);
-  // If there's no build info, it means the check should be skipped.
+  auto build_infos = InitBuildInfos(staged_root, install_base_path);
+  // If there's no build info, skip the check.
   if (!build_infos.has_value())
-  {
     return true;
-  }
   return CheckBuildInfo(build_infos.value());
 }
 

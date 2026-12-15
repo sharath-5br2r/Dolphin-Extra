@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include <QMenuBar>
+#include <QObject>
 #include <QPointer>
 
 #include "Common/CommonTypes.h"
@@ -16,7 +16,10 @@
 #include "Common/HookableEvent.h"
 #endif  // RC_CLIENT_SUPPORTS_RAINTEGRATION
 
+class QAction;
+class QActionGroup;
 class QMenu;
+class QMenuBar;
 class ParallelProgressDialog;
 
 namespace Core
@@ -34,17 +37,22 @@ namespace UICommon
 class GameFile;
 }
 
+namespace Ui
+{
+class MainWindow;
+}
+
 using RSOPairEntry = std::pair<u32, std::string>;
 using RSOVector = std::vector<RSOPairEntry>;
 
-class MenuBar final : public QMenuBar
+class MenuBar final : public QObject
 {
   Q_OBJECT
 
 public:
   static MenuBar* GetMenuBar() { return s_menu_bar; }
 
-  explicit MenuBar(QWidget* parent = nullptr);
+  explicit MenuBar(Ui::MainWindow& ui, QObject* parent = nullptr);
 
   void UpdateToolsMenu(Core::State state);
 #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
@@ -54,6 +62,8 @@ public:
   QMenu* GetListColumnsMenu() const { return m_cols_menu; }
 
   void InstallUpdateManually();
+  void SetPreferredViewChecked(bool list);
+  void SetBigPictureActive(bool active);
 
 signals:
   // File
@@ -67,6 +77,7 @@ signals:
 
   // Emulation
   void Play();
+  void EnterBigPicture();
   void Pause();
   void Stop();
   void Reset();
@@ -92,9 +103,13 @@ signals:
 
   // Tools
   void ShowMemcardManager();
+  void ShowCloudSaves();
   void BootGameCubeIPL(DiscIO::Region region);
   void ShowFIFOPlayer();
   void ShowAboutDialog();
+#ifdef SHOW_UPDATER
+  void ShowUpdateDialog();
+#endif  // SHOW_UPDATER
   void ShowCheatsManager();
   void ShowResourcePackManager();
   void ShowSkylanderPortal();
@@ -113,6 +128,7 @@ signals:
   void ConfigureAudio();
   void ConfigureControllers();
   void ConfigureHotkeys();
+  void ConfigureBigPicture(int controller);
   void ConfigureFreelook();
 
   // View
@@ -137,6 +153,12 @@ signals:
 
   void ConfigureOSD();
 
+  // PrimeHack
+  void ModLoaderToggled(bool on);
+
+  // Mod Loader
+  void OpenCVarsMenu();
+
 private:
   void OnEmulationStateChanged(Core::State state);
   void OnConfigChanged();
@@ -144,15 +166,15 @@ private:
   void AddFileMenu();
 
   void AddEmulationMenu();
-  void AddStateLoadMenu(QMenu* emu_menu);
-  void AddStateSaveMenu(QMenu* emu_menu);
-  void AddStateSlotMenu(QMenu* emu_menu);
+  void AddStateLoadMenu();
+  void AddStateSaveMenu();
+  void AddStateSlotMenu();
 
   void AddViewMenu();
-  void AddGameListTypeSection(QMenu* view_menu);
-  void AddListColumnsMenu(QMenu* view_menu);
-  void AddShowPlatformsMenu(QMenu* view_menu);
-  void AddShowRegionsMenu(QMenu* view_menu);
+  void AddGameListTypeSection();
+  void AddListColumnsMenu();
+  void AddShowPlatformsMenu();
+  void AddShowRegionsMenu();
 
   void AddOptionsMenu();
   void AddToolsMenu();
@@ -160,10 +182,15 @@ private:
   void AddMovieMenu();
   void AddJITMenu();
   void AddSymbolsMenu();
+  void AddModLoaderMenu();
+  void AddPrimeHackMenu();
+
+  void RebuildPrimeModMenus();
 
   void UpdateStateSlotMenu();
 
   void InstallWAD();
+  void InstallDiscImageToWiiMenu();
   void ImportWiiSave();
   void ImportWiiSaves();
   void ExportWiiSaves();
@@ -206,6 +233,9 @@ private:
 
   static QPointer<MenuBar> s_menu_bar;
 
+  Ui::MainWindow& m_ui;
+  QMenuBar* m_menu_bar;
+
   // File
   QAction* m_open_action;
   QAction* m_exit_action;
@@ -218,6 +248,7 @@ private:
 
   // Tools
   QAction* m_wad_install_action;
+  QAction* m_disc_to_wii_menu_action;
   QMenu* m_perform_online_update_menu;
   QAction* m_perform_online_update_for_current_region;
   QAction* m_achievements_action;
@@ -243,6 +274,7 @@ private:
   QAction* m_stop_action;
   QAction* m_reset_action;
   QAction* m_fullscreen_action;
+  bool m_big_picture_active = false;
   QAction* m_frame_advance_action;
   QAction* m_screenshot_action;
   QAction* m_boot_sysmenu;
@@ -277,6 +309,8 @@ private:
   QAction* m_show_network;
   QAction* m_show_jit;
   QAction* m_show_assembler;
+  QAction* m_list_view_action;
+  QAction* m_grid_view_action;
   QMenu* m_cols_menu;
 
   // JIT
@@ -312,7 +346,14 @@ private:
   QAction* m_jit_register_cache_off;
   QAction* m_debugger_show_demangled_names;
 
+  // ModLoader
+  QAction* m_modloader_enabled;
+  QAction* m_import_mod;
+  QMenu* m_enabled_mods;
+  QMenu* m_mod_settings;
+
   bool m_game_selected = false;
+  bool m_emulation_active = false;
 
 #ifdef RC_CLIENT_SUPPORTS_RAINTEGRATION
   Common::EventHook m_raintegration_event_hook;

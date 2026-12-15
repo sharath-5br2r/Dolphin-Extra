@@ -19,6 +19,7 @@
 #include "Core/Boot/Boot.h"
 #include "Core/CommonTitles.h"
 #include "Core/ConfigManager.h"
+#include "Core/HW/GCMemcard/CloudSync.h"
 #include "Core/HW/WiiSave.h"
 #include "Core/IOS/ES/ES.h"
 #include "Core/IOS/FS/FileSystem.h"
@@ -28,6 +29,8 @@
 #include "Core/NetPlayClient.h"
 #include "Core/SysConf.h"
 #include "Core/System.h"
+#include "Core/Config/SYSCONFSettings.h"
+
 
 namespace Core
 {
@@ -219,6 +222,11 @@ void InitializeWiiRoot(bool use_temporary)
     MoveToBackupIfExists(s_temp_redirect_root);
 
     File::SetUserPath(D_SESSION_WIIROOT_IDX, s_temp_wii_root);
+    const std::string netplay_save_dir = File::GetSysDirectory() + NETPLAY_SAVE_DIR;
+    if (!File::IsDirectory(netplay_save_dir))
+      ERROR_LOG_FMT(IOS_FS, "NetPlay save directory {} is missing", netplay_save_dir);
+    else if (!File::Copy(netplay_save_dir, s_temp_wii_root))
+      ERROR_LOG_FMT(IOS_FS, "Failed to copy NetPlay save from {}", netplay_save_dir);
   }
   else
   {
@@ -231,6 +239,46 @@ void InitializeWiiRoot(bool use_temporary)
 
 void ShutdownWiiRoot()
 {
+  if (Config::Get(Config::SYSCONF_SAVE_REPLAYS))
+  {
+    std::string s_brawl_temp_save = File::GetUserPath(D_USER_IDX) + "WiiSession" DIR_SEP + "title" DIR_SEP + "00010000" DIR_SEP + "52534245" DIR_SEP + "data" DIR_SEP;
+	#if defined(_WIN32)
+    std::string replay_data = "./ReplayData";
+	#else
+	std::string replay_data = File::GetUserPath(D_USER_IDX) + "ReplayData" DIR_SEP;
+	#endif
+  
+    if (File::Exists(s_brawl_temp_save + "collect.vff"))
+    {
+      if (!File::Exists(replay_data))
+      {
+        File::CreateDir(replay_data);
+      }
+
+      time_t rawtime;
+      struct tm* timeinfo;
+      char buffer[80];
+
+      time(&rawtime);
+      timeinfo = localtime(&rawtime);
+
+      strftime(buffer, sizeof(buffer), "%Y-%m-%d %H_%M_%S", timeinfo);
+      std::string date(buffer);
+
+      std::string replay_file = s_brawl_temp_save + "collect.vff" + " " + date;
+      std::string replay_file_backup = replay_data + DIR_SEP "collect.vff" + " " + date;
+
+      //WARN_LOG_FMT(IOS_FS, "Attempting to backup replay data", s_brawl_temp_save.c_str()); // can't get this log line to work rn but the functionality works so it's fine
+      File::Rename(s_brawl_temp_save + "collect.vff", replay_file);
+      File::Copy(replay_file, replay_file_backup);
+
+      if (File::Exists(replay_file_backup))
+        WARN_LOG_FMT(IOS_FS, "Replay file was backed up");
+      else
+        ERROR_LOG_FMT(IOS_FS, "Could not backup replay save file");
+    }
+  }
+  
   if (WiiRootIsTemporary())
   {
     File::DeleteDirRecursively(s_temp_wii_root);
@@ -320,6 +368,14 @@ void InitializeWiiFileSystemContents(
     std::optional<DiscIO::Riivolution::SavegameRedirect> save_redirect,
     const BootSessionData& boot_session_data)
 {
+  const u64 running_title_id = SConfig::GetInstance().GetTitleID();
+  if (running_title_id != 0 && running_title_id != Titles::SYSTEM_MENU)
+  {
+    const std::string local_nand_data_path =
+        Common::GetTitleDataPath(running_title_id, Common::FromWhichRoot::Configured);
+    Memcard::PullWiiSaveFromCloud(running_title_id, local_nand_data_path);
+  }
+
   const auto fs = Core::System::GetInstance().GetIOS()->GetFS();
 
   // Some games (such as Mario Kart Wii) assume that NWC24 files will always be present

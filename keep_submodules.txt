@@ -1,0 +1,12 @@
+# Submodules that must NOT be blindly updated with `git submodule update --remote`
+# Format: <submodule-path>  # <reason>
+
+Externals/Qt                     # Prebuilt Windows Qt binary blob pinned for Dolphin CI
+Externals/FFmpeg-bin             # Prebuilt Windows FFmpeg binary blob pinned for Dolphin CI
+Externals/SFML/SFML              # Pinned at 3.0.2; newer commits introduce breaking API changes
+Externals/imgui/imgui            # Tightly coupled with Dolphin UI & ImPlot; skipped per request
+Externals/implot/implot          # Tightly coupled with pinned ImGui version; skipped per request
+Externals/tinygltf/tinygltf      # Pinned at c5641f2; newer release branch rewrote API to tiny_gltf_v3.c/.h
+Externals/rcheevos/rcheevos      # Pinned at 926e460; newer commits dropped rc_runtime_types.h
+Externals/curl/curl              # Pinned at curl-8_15_0 (cfbfb65); >= 8.16 requires mbedTLS >= 3.2.0 (bundled is 2.28.0)
+Externals/libusb/libusb          # Pinned at 15a7ebb; newer commits require generated version_describe.h
