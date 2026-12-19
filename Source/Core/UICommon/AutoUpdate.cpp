@@ -66,8 +66,6 @@ bool IsWindowsInstallerInstall()
 #endif
 }
 
-#endif
-
 std::string GetPlatformAssetSuffix(bool use_v3)
 {
 #if defined(_WIN32)
