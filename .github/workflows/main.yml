@@ -304,7 +304,14 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           git config core.fileMode false
+          # ccache 4 keeps its cache in ~/Library/Caches/ccache on macOS. Point it at ~/.ccache,
+          # the folder the "Cache ccache" step saves and restores, or every build starts cold.
+          # The size cap keeps this cache within the repo's cache storage alongside the others.
+          export CCACHE_DIR="$HOME/.ccache"
+          export CCACHE_MAXSIZE=2G
+          ccache --zero-stats
           ./build-mac.sh release
+          ccache --show-stats
       - name: "Package"
         shell: bash
         working-directory: ${{ github.workspace }}
