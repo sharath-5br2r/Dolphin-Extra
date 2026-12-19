@@ -1,6 +1,6 @@
 # AutoUpdate Overview
 Project Rio updates itself straight from the GitHub releases page of
-[ProjectRio/ProjectRio](https://github.com/ProjectRio/ProjectRio). This overview describes the
+[ProjectRio/client](https://github.com/ProjectRio/client). This overview describes the
 update flow, which is spread across a number of files.
 
 ## General notes:
@@ -281,7 +281,7 @@ Updater.exe --package-url=<asset url> --package-filename=<asset name> \
             --install-base-path=<dir> --log-file=<path>
 ```
 
-It refuses any URL outside ProjectRio/ProjectRio's releases, and a release that doesn't pass the
+It refuses any URL outside ProjectRio/client's releases, and a release that doesn't pass the
 checks under "Signing". On Windows `--install-base-path` must be the updater's own folder, since
 that's the folder it asked for administrator rights over. A `--log-file` is only opened if it's
 named `Updater.log`. Add `--parent-pid` to make it wait for

@@ -887,7 +887,7 @@ std::optional<Options> ParseCommandLine(std::vector<std::string>& args)
   constexpr std::string_view RELEASE_URL_PREFIX = "https://github.com/";  // Any test release.
 #else
   constexpr std::string_view RELEASE_URL_PREFIX =
-      "https://github.com/ProjectRio/ProjectRio/releases/download/";
+      "https://github.com/ProjectRio/client/releases/download/";
 #endif
   for (const std::string* const url :
        {&opts.package_url, &opts.manifest_url, &opts.manifest_signature_url})

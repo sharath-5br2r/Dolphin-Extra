@@ -50,7 +50,7 @@ bool s_update_triggered = false;
 
 // Updates are pulled straight from the GitHub releases page: the tag name of the latest release is
 // the version number, and the release assets are the packages we install.
-constexpr char UPDATE_REPO[] = "ProjectRio/ProjectRio";
+constexpr char UPDATE_REPO[] = "ProjectRio/client";
 
 // Attached to every release by Tools/sign-release.py.
 constexpr char MANIFEST_NAME[] = "update_manifest.json";
