@@ -1,9 +1,15 @@
 name: Flatter
 
 on:
+  workflow_call:
   schedule:
     - cron: "0 0 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
 jobs:
   flatter:
@@ -21,17 +27,14 @@ jobs:
             build_arch: x86_64
             runner: ubuntu-24.04
             march_flag: ""
-            upload_bundle: true
           - arch: x86_64-v3
             build_arch: x86_64
             runner: ubuntu-24.04
             march_flag: "-march=x86-64-v3"
-            upload_bundle: false
           - arch: aarch64
             build_arch: aarch64
             runner: ubuntu-24.04-arm
             march_flag: ""
-            upload_bundle: true
 
     steps:
       - name: Checkout repository
@@ -85,12 +88,13 @@ jobs:
           if len(module_pattern.findall(text)) != 1:
               raise SystemExit("Expected exactly one Dolphin-Extra Flatpak module")
           march_flag = os.environ["MARCH_FLAG"]
+          flags = " ".join(filter(None, ["-O3", "-DNDEBUG", march_flag]))
           module_options = (
               "- name: dolphin-emu\n"
               "  buildsystem: cmake-ninja\n"
               "  build-options:\n"
-              f'    cflags: "-O3 -DNDEBUG {march_flag}"\n'
-              f'    cxxflags: "-O3 -DNDEBUG {march_flag}"'
+              f'    cflags: "{flags}"\n'
+              f'    cxxflags: "{flags}"'
           )
           text = module_pattern.sub(lambda match: "\n".join(
               f"{match.group('indent')}{line}" for line in module_options.splitlines()
@@ -104,30 +108,32 @@ jobs:
         with:
           files: Distribution/flatpak/flatpak.yml
           arch: ${{ matrix.build_arch }}
+          cache-key: ${{ matrix.arch }}
           gpg-sign: ${{ steps.gpg.outputs.fingerprint }}
-          upload-bundles: ${{ matrix.upload_bundle }}
+          upload-bundles: false
           upload-pages-artifact: ${{ matrix.arch == 'aarch64' }}
 
-      - name: Bundle x86-64-v3 build
-        if: matrix.arch == 'x86_64-v3'
+      - name: Bundle Flatpak
         env:
           REPOSITORY: ${{ steps.flatter.outputs.repository }}
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+          ARCH: ${{ matrix.arch }}
+          BUILD_ARCH: ${{ matrix.build_arch }}
         run: |
           set -euxo pipefail
-          BUNDLE="org.DolphinEmu.dolphin-emu-x86_64-v3.flatpak"
-          BUNDLE_ARGS=(--arch=x86_64)
+          BUNDLE="org.DolphinEmu.dolphin-emu-${ARCH}.flatpak"
+          BUNDLE_ARGS=(--arch="$BUILD_ARCH")
           if [ -n "$GPG_FINGERPRINT" ]; then
             BUNDLE_ARGS+=(--gpg-sign="$GPG_FINGERPRINT")
           fi
           flatpak build-bundle "${BUNDLE_ARGS[@]}" "$REPOSITORY" "$BUNDLE" org.DolphinEmu.dolphin-emu
 
-      - name: Upload x86-64-v3 bundle
-        if: matrix.arch == 'x86_64-v3'
+      - name: Upload Flatpak bundle
         uses: actions/upload-artifact@v7
         with:
-          name: org.DolphinEmu.dolphin-emu-x86_64-v3
-          path: org.DolphinEmu.dolphin-emu-x86_64-v3.flatpak
+          name: flatpak-${{ matrix.arch }}-build
+          path: org.DolphinEmu.dolphin-emu-${{ matrix.arch }}.flatpak
+          retention-days: 1
           if-no-files-found: error
 
   deploy:

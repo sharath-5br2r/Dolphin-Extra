@@ -124,7 +124,7 @@ jobs:
 
           # Files the fork deliberately owns. Upstream editing them is expected and should never
           # block a release: we always keep our side. Conflicts anywhere else are real and still fail the run.
-          FORK_OWNED=".github/workflows/Sync.yml .github/workflows/Build.yml .github/workflows/Release.yml"
+          FORK_OWNED=".github/workflows/Sync.yml .github/workflows/Build.yml .github/workflows/Release.yml .github/workflows/flatpak.yml"
           unresolved=""
           for f in $(git diff --name-only --diff-filter=U); do
             case " $FORK_OWNED " in

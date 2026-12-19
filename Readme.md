@@ -24,6 +24,60 @@ git submodule update --init --recursive
 
 Dolphin Extra uses CMake for Linux and macOS builds, Visual Studio for Windows, and Gradle with CMake for Android. See the matching build instructions in the collapsible upstream and Project+ guide below, or the [upstream Linux build guide](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Linux).
 
+### CMake (Linux / macOS)
+
+```sh
+cmake -B build -GNinja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+```
+
+To install system-wide:
+
+```sh
+sudo cmake --install build
+```
+
+### CMake (Windows)
+
+From a **Developer Command Prompt for VS** (or with Visual Studio / Clang-CL + Ninja configured):
+
+```bat
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+For Ninja preset builds (as used in [windows.yml](.github/workflows/windows.yml)), run:
+
+```bat
+cmake --preset ninja-release-x64
+cmake --build --preset ninja-build-release-x64 --target dolphin-emu
+```
+
+### Arch Linux (`PKGBUILD`)
+
+A [`PKGBUILD`](PKGBUILD) is included at the repository root for building and installing `dolphin-extra-git` and `dolphin-extra-tool-git` with `makepkg`:
+
+```sh
+makepkg -si
+```
+
+Set `OPTIMIZE=on` to enable the Clang-based optimized build:
+
+```sh
+OPTIMIZE=on makepkg -si
+```
+
+### Flatpak
+
+Dolphin Extra publishes an OSTree Flatpak repository to GitHub Pages via [Flatter](docs/flatter.md), as well as `.flatpak` bundles on the [releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases).
+
+To install from the Flatpak repository:
+
+```sh
+flatpak remote-add --if-not-exists dolphin-extra https://sharath-5br2r.github.io/Dolphin-Extra/index.flatpakrepo
+flatpak install dolphin-extra org.DolphinEmu.dolphin-emu
+```
+
 ## Fork attributions
 
 Dolphin Extra tracks and incorporates work from these downstream repositories:
