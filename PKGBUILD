@@ -2,17 +2,11 @@
 # Adapted from dolphin-emu-git AUR PKGBUILD (Daniel Peukert <daniel@peukert.cc>)
 
 _projectname='dolphin'
-if [[ "${OPTIMIZE,,}" == "on" ]]; then
-	warning "Enabling Optimised Build, The binary might run only on your device only"
-	_mainpkgname="$_projectname-extra-optimized"
-	_toolpkgname="$_projectname-extra-tool-optimized"
-else
-	_mainpkgname="$_projectname-extra"
-  _toolpkgname="$_projectname-extra-tool"
-fi
+_mainpkgname="$_projectname-extra"
+_toolpkgname="$_projectname-extra-tool"
 pkgbase="$_mainpkgname-git"
 pkgname=("$pkgbase" "$_toolpkgname-git")
-pkgver=2609b.3290
+pkgver=2609b.3298
 pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 _pkgdescappend=' - git version'
@@ -30,18 +24,13 @@ depends=(
 	'cubeb' 'libiconv' 'llvm' 'minizip-ng'
 )
 makedepends=(
-	'cmake' 'git' 'miniupnpc' 'ninja' 'python' 'qt6-svg' 'vulkan-headers'
+	'cmake' 'git' 'miniupnpc' 'python' 'qt6-svg' 'vulkan-headers'
 )
 if [[ "${OPTIMIZE,,}" == "on" ]]; then
 	makedepends+=('clang')
 fi
 checkdepends=('gtest')
 optdepends=('pulseaudio: PulseAudio backend')
-if [[ "${OPTIMIZE,,}" == "on" ]]; then
-	options=('lto')
-else
-	options=('!lto')
-fi
 source=()
 b2sums=()
 
@@ -75,18 +64,13 @@ build() {
 		-DUSE_SYSTEM_LIBMGBA=OFF
 		-DUSE_SYSTEM_MBEDTLS=OFF
 		-Wno-dev
-	)
-	if [[ "${OPTIMIZE,,}" == "on" ]]; then
-		CFLAGS+=" -march=native -O3"
-		CXXFLAGS+=" -march=native -O3"
-		_cmake_args+=(
-			-DCMAKE_C_COMPILER=clang
-			-DCMAKE_CXX_COMPILER=clang++
-			-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
+		-DCMAKE_C_COMPILER=clang
+		-DCMAKE_CXX_COMPILER=clang++
+		-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
 		)
-	fi
 
-	cmake -S '.' -B 'build-archpkg/' -G Ninja "${_cmake_args[@]}"
+
+	cmake -S '.' -B 'build-archpkg/' "${_cmake_args[@]}"
 	cmake --build 'build-archpkg/'
 }
 
@@ -119,10 +103,6 @@ package_dolphin-extra-git() {
 	_package_main
 }
 
-package_dolphin-extra-optimized-git() {
-	_package_main
-}
-
 _package_tool() {
 	pkgdesc="$pkgdesc - CLI-based utility for functions such as managing disc images$_pkgdescappend"
 	provides=("$_projectname-emu-tool")
@@ -133,10 +113,6 @@ _package_tool() {
 }
 
 package_dolphin-extra-tool-git() {
-	_package_tool
-}
-
-package_dolphin-extra-tool-optimized-git() {
 	_package_tool
 }
 
