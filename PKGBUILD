@@ -7,7 +7,7 @@ _toolpkgname="$_projectname-extra-tool"
 pkgbase="$_mainpkgname-git"
 pkgname=("$pkgbase" "$_toolpkgname-git")
 pkgver=2609b.3298
-pkgrel=1
+pkgrel='1'
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 _pkgdescappend=' - git version'
 arch=('x86_64' 'aarch64')
@@ -24,13 +24,11 @@ depends=(
 	'cubeb' 'libiconv' 'llvm' 'minizip-ng'
 )
 makedepends=(
-	'cmake' 'git' 'miniupnpc' 'python' 'qt6-svg' 'vulkan-headers'
+	'cmake' 'git' 'miniupnpc' 'ninja' 'python' 'qt6-svg' 'vulkan-headers'
 )
-if [[ "${OPTIMIZE,,}" == "on" ]]; then
-	makedepends+=('clang')
-fi
 checkdepends=('gtest')
 optdepends=('pulseaudio: PulseAudio backend')
+options=('!lto')
 source=()
 b2sums=()
 
@@ -51,39 +49,40 @@ pkgver() {
 build() {
 	cd "$srcdir/$_sourcedirectory/"
 
-	local _cmake_args=(
-		-DCMAKE_BUILD_TYPE=RelWithDebInfo
-		-DCMAKE_SKIP_RPATH=ON
-		-DCMAKE_INSTALL_PREFIX='/usr'
-		-DDISTRIBUTOR='github.com/sharath-5br2r/Dolphin-Extra'
-		-DENABLE_AUTOUPDATE=OFF
-		-DENABLE_QT_UPDATER=OFF
-		-DENABLE_TESTS=OFF
-		-DENABLE_CLI_TOOL=ON
-		-DUSE_SYSTEM_LIBS=ON
-		-DUSE_SYSTEM_LIBMGBA=OFF
-		-DUSE_SYSTEM_MBEDTLS=OFF
+	# CMAKE_BUILD_TYPE - the dolphin-emu package in the repos uses 'None' for some reason, so we use it as well
+	# CMAKE_SKIP_RPATH - do not add run time path information (the package in the repos does it, presumably because of reproducible builds)
+	# USE_SYSTEM_LIBS - we want to use system libs where possible
+	# USE_SYSTEM_LIBMGBA - the current version of mgba in the repos is not compatible with Dolphin
+	# USE_SYSTEM_MBEDTLS - the current version of mbedtls in the repos is not compatible with Dolphin
+	cmake -S '.' -B 'build/' -G Ninja \
+		-DCMAKE_BUILD_TYPE=None \
+		-DCMAKE_SKIP_RPATH=ON \
+		-DCMAKE_INSTALL_PREFIX='/usr' \
+		-DDISTRIBUTOR='github.com/sharath-5br2r/Dolphin-Extra' \
+		-DENABLE_AUTOUPDATE=OFF \
+		-DUSE_SYSTEM_LIBS=ON \
+		-DUSE_SYSTEM_LIBMGBA=OFF \
+		-DUSE_SYSTEM_MBEDTLS=OFF \
 		-Wno-dev
-		-DCMAKE_C_COMPILER=clang
-		-DCMAKE_CXX_COMPILER=clang++
-		-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
-		)
-
-
-	cmake -S '.' -B 'build-archpkg/' "${_cmake_args[@]}"
-	cmake --build 'build-archpkg/'
+	cmake --build 'build/'
 }
 
 check() {
+	# Get git version to compare
 	cd "$srcdir/$_sourcedirectory/"
 	_checkversion="$(git describe | cut --delimiter='-' --fields=1-2)"
 
-	_checkoutput="$(QT_QPA_PLATFORM='offscreen' "$srcdir/$_sourcedirectory/build-archpkg/Binaries/$_projectname-emu" --version)"
+	# Run tests
+	cd "$srcdir/$_sourcedirectory/build/"
+	ninja unittests
+
+	# Verify that the basic functionality works
+	_checkoutput="$(QT_QPA_PLATFORM='offscreen' "$srcdir/$_sourcedirectory/build/Binaries/$_projectname-emu" --version)"
 	printf '%s\n' "$_checkoutput"
 	printf '%s\n' "$_checkoutput" | grep -q -E "^${_projectname^}( Extra)?( \[.+\])? ${_checkversion}(-dirty)?(-ICC)?$"
 }
 
-_package_main() {
+package_dolphin-extra-git() {
 	pkgdesc="$pkgdesc$_pkgdescappend"
 	depends+=(
 		'hicolor-icon-theme' 'miniupnpc' 'qt6-svg'
@@ -92,27 +91,18 @@ _package_main() {
 	conflicts=("$_projectname-emu")
 
 	cd "$srcdir/$_sourcedirectory/"
-	DESTDIR="$pkgdir" cmake --install 'build-archpkg/'
+	DESTDIR="$pkgdir" cmake --install 'build/'
 	install -Dm644 'Data/51-usb-device.rules' "$pkgdir/usr/lib/udev/rules.d/51-usb-device.rules"
-	install -Dm644 'build-archpkg/Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml' "$pkgdir/usr/share/metainfo/org.DolphinEmu.dolphin-emu.metainfo.xml"
+	install -Dm644 'build/Flatpak/org.DolphinEmu.dolphin-emu.metainfo.xml' "$pkgdir/usr/share/metainfo/org.DolphinEmu.dolphin-emu.metainfo.xml"
 
 	rm -rf "$pkgdir/usr/bin/$_projectname-tool"
 }
 
-package_dolphin-extra-git() {
-	_package_main
-}
-
-_package_tool() {
+package_dolphin-extra-tool-git() {
 	pkgdesc="$pkgdesc - CLI-based utility for functions such as managing disc images$_pkgdescappend"
 	provides=("$_projectname-emu-tool")
 	conflicts=("$_projectname-emu-tool")
 
 	cd "$srcdir/$_sourcedirectory/"
-	install -Dm755 "build-archpkg/Binaries/$_projectname-tool" "$pkgdir/usr/bin/$_projectname-tool"
+	install -Dm755 "build/Binaries/$_projectname-tool" "$pkgdir/usr/bin/$_projectname-tool"
 }
-
-package_dolphin-extra-tool-git() {
-	_package_tool
-}
-

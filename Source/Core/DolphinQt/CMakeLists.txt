@@ -641,9 +641,7 @@ add_executable(dolphin-emu
   WiiUpdate.h
 )
 
-if (ENABLE_QT_UPDATER)
-  target_compile_definitions(dolphin-emu PRIVATE SHOW_UPDATER)
-endif()
+target_compile_definitions(dolphin-emu PRIVATE SHOW_UPDATER)
 
 if (NOT WIN32)
   target_sources(dolphin-emu PRIVATE

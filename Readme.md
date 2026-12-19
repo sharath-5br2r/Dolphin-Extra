@@ -61,12 +61,6 @@ A [`PKGBUILD`](PKGBUILD) is included at the repository root for building and ins
 makepkg -si
 ```
 
-Set `OPTIMIZE=on` to enable the Clang-based optimized build:
-
-```sh
-OPTIMIZE=on makepkg -si
-```
-
 ### Flatpak
 
 Dolphin Extra publishes an OSTree Flatpak repository to GitHub Pages via [Flatter](docs/flatter.md), as well as `.flatpak` bundles on the [releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases).
@@ -384,11 +378,8 @@ then exit.
                         formats, then exit.
 ```
 
-1. [Download the latest Windows build](https://github.com/sharath-5br2r/Dolphin-Extra/releases/latest).
-2. Extract the entire ZIP into a writable folder. Keep the included files together.
-3. Run `dolphin-emu.exe`.
-4. Open the Wii Menu from your library. If it is missing, follow the region setup prompt.
-5. Add your game folder and configure your Wii Remote in Dolphin's settings.
+```
+Usage: extract [options]...
 
 Options:
   -h, --help            show this help message and exit
@@ -410,6 +401,7 @@ Options:
 
 <details>
 <summary>DolphinCS source README</summary>
+
 DolphinCS is an unofficial fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the
 GameCube/Wii emulator. It is **not affiliated with the Dolphin Emulator project**.
 
@@ -450,6 +442,7 @@ Dolphin. See [COPYING](COPYING) for the full license text.
 A custom Dolphin build that lets disc image files (.rvz, .iso, .wbfs, .gcz, .ciso, .wia) work as channels on the Wii System Menu.
 
 Switching between games has never been easier!
+
 ### Features
 
 - Automatically syncs users' Dolphin game library with the Wii Menu

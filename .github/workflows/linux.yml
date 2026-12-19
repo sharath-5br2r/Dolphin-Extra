@@ -280,6 +280,7 @@ jobs:
           export PATH="$QT_ROOT_DIR/bin:$PATH"
           export LD_LIBRARY_PATH="/tmp/kf6-prefix/lib:/tmp/kf6-prefix/lib/x86_64-linux-gnu:/tmp/kf6-prefix/lib/aarch64-linux-gnu:$QT_ROOT_DIR/lib:${LD_LIBRARY_PATH:-}"
           export QMAKE="$QT_ROOT_DIR/bin/qmake6"
+          export UPDATE_INFORMATION="gh-releases-zsync|sharath-5br2r|Dolphin-Extra|latest|Dolphin-Extra-*-linux-${{ matrix.arch }}.AppImage.zsync"
           ARCH=${TOOL_ARCH} /tmp/squashfs-root/AppRun \
             --appdir="$GITHUB_WORKSPACE"/squashfs-root/ \
             --desktop-file="$GITHUB_WORKSPACE"/squashfs-root/dolphin-emu.desktop \
@@ -291,6 +292,9 @@ jobs:
           if [ -n "$BUILT_APPIMAGE" ]; then
             mv "$BUILT_APPIMAGE" "artifact/${FILE_NAME}"
             chmod +x "artifact/${FILE_NAME}"
+            if [ -f "${BUILT_APPIMAGE}.zsync" ]; then
+              mv "${BUILT_APPIMAGE}.zsync" "artifact/${FILE_NAME}.zsync"
+            fi
             rm -rf /tmp/extract-appimage
             mkdir -p /tmp/extract-appimage
             (
@@ -308,6 +312,7 @@ jobs:
           name: linux-${{ matrix.arch }}-build
           path: |
             ./artifact/*.AppImage
+            ./artifact/*.AppImage.zsync
             ./artifact/*.tar.gz
           retention-days: 1
 
