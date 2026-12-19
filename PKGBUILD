@@ -29,17 +29,20 @@ makedepends=(
 checkdepends=('gtest')
 optdepends=('pulseaudio: PulseAudio backend')
 options=('!lto')
-source=()
-b2sums=()
+source=("$pkgbase::git+$url.git")
+b2sums=('SKIP')
 
 _sourcedirectory="$pkgbase"
 
 prepare() {
-	ln -sfn "$startdir" "$srcdir/$_sourcedirectory"
+	cd "$srcdir/$_sourcedirectory/"
+	if [ -d 'build/' ]; then rm -rf 'build/'; fi
+	mkdir 'build/'
+	git submodule update --init --recursive
 }
 
 pkgver() {
-	cd "$startdir"
+	cd "$srcdir/$_sourcedirectory/"
 	local tag count
 	tag=$(git tag --list '[0-9][0-9][0-9][0-9]*' --sort=-v:refname | grep -E '^[0-9]{4}[a-z]?$' | head -n1)
 	count=$(git rev-list --count "$tag..HEAD")
