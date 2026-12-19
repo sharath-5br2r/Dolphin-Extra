@@ -55,9 +55,10 @@ cmake --build --preset ninja-build-release-x64 --target dolphin-emu
 
 ### Arch Linux (`PKGBUILD`)
 
-A [`PKGBUILD`](PKGBUILD) is included at the repository root for building and installing `dolphin-extra-git` and `dolphin-extra-tool-git` with `makepkg`:
+A [`PKGBUILD`](Distribution/Linux/Arch/PKGBUILD) is included for building and installing `dolphin-extra-git` and `dolphin-extra-tool-git` with `makepkg`:
 
 ```sh
+cd Distribution/Linux/Arch
 makepkg -si
 ```
 
