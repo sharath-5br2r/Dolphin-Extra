@@ -22,12 +22,16 @@ if (POLICY CMP0141)
   cmake_policy(SET CMP0141 NEW) # MSVC debug information format flags are selected by an abstraction.
 endif()
 
-# Minimum OS X version.
-# This is inserted into the Info.plist as well.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0.0" CACHE STRING "")
-# The oldest macOS the bundle says it runs on, which the updater also checks. This is higher than
-# the deployment target because the Qt libraries we bundle need macOS 14.
+# The oldest macOS Rio runs on. The Qt libraries we bundle need macOS 14, and Xcode 27 can't build
+# for anything older than macOS 12. This goes in the bundle's Info.plist, which the updater checks.
 set(RIO_MACOS_MINIMUM_VERSION "14.0")
+# Build everything for that macOS, MoltenVK and the updater included. A build folder configured
+# before the minimum went up still has the old target in its cache, so raise that one too.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "")
+if(CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS RIO_MACOS_MINIMUM_VERSION)
+  message(STATUS "Raising CMAKE_OSX_DEPLOYMENT_TARGET from ${CMAKE_OSX_DEPLOYMENT_TARGET} to ${RIO_MACOS_MINIMUM_VERSION}")
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "${RIO_MACOS_MINIMUM_VERSION}" CACHE STRING "" FORCE)
+endif()
 
 set(CMAKE_USER_MAKE_RULES_OVERRIDE "CMake/FlagsOverride.cmake")
 
