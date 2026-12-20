@@ -3,28 +3,57 @@
 
 #pragma once
 
+#include <deque>
+
+#include <QByteArray>
+#include <QObject>
 #include <QThread>
 
 #include "UICommon/Announcements.h"
 
+class QTimer;
 class QWidget;
 
-// Fetches Rio Web announcements on a background thread and shows each unseen one in a popup styled
-// like the update prompt. main.cpp starts it once the startup update check has finished, so the two
-// popups never overlap.
-class Announcements : public QThread, public AnnouncementChecker
+// Fetches the announcements JSON on its own thread and hands it over with Fetched. It deletes
+// itself when done and never touches a widget, so nothing waits on it: not startup, not the UI,
+// and not quitting.
+class AnnouncementFetcher : public QThread
 {
   Q_OBJECT
 public:
-  explicit Announcements(QWidget* parent);
-
+  AnnouncementFetcher();
   void run() override;
-  Choice OnAnnouncement(const Announcement& announcement) override;
 
-  // Escapes HTML in a Markdown body and renders it the way the update prompt renders release
-  // notes. Escaping first keeps a body from carrying its own markup.
-  static QString BodyToRichText(const std::string& body);
+signals:
+  void Fetched(const QByteArray& json);
+};
+
+// Shows Rio Web announcements in a popup styled like the update prompt, one at a time and only
+// while Rio is idle: never during a game or a netplay session, and never over another dialog.
+// Owned by the main window, so it goes away with it.
+class Announcements : public QObject
+{
+  Q_OBJECT
+public:
+  explicit Announcements(QWidget* main_window);
+
+  // Starts the fetch in the background and returns at once.
+  void Start();
+
+  // Nothing is shown until the startup update check has finished, so an announcement never lands
+  // on top of the update prompt.
+  void OnUpdateCheckFinished();
 
 private:
-  QWidget* m_parent;
+  void OnFetched(const QByteArray& json);
+  void ShowNextWhenIdle();
+  bool IsIdle() const;
+  void Show(const AnnouncementChecker::Announcement& announcement);
+  void MarkSeen(u32 id);
+
+  QWidget* m_main_window;
+  QTimer* m_retry_timer;
+  std::deque<AnnouncementChecker::Announcement> m_pending;
+  bool m_showing = false;
+  bool m_update_check_finished = false;
 };

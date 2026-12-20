@@ -5,7 +5,6 @@
 
 #include <cstdlib>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <utility>
 
@@ -27,133 +26,23 @@
 
 // Refer to docs/autoupdate_overview.md for a detailed overview of the autoupdate process
 
-Updater::Updater(QWidget* parent, std::string update_track, std::string hash_override)
+Updater::Updater(QWidget* parent, std::string update_track, std::string hash_override,
+                 CheckType check_type)
     : m_parent(parent), m_update_track(std::move(update_track)),
-      m_hash_override(std::move(hash_override))
+      m_hash_override(std::move(hash_override)), m_check_type(check_type)
 {
   connect(this, &QThread::finished, this, &QObject::deleteLater);
 }
 
 void Updater::run()
 {
-  AutoUpdateChecker::CheckForUpdate(m_update_track, m_hash_override,
-                                    AutoUpdateChecker::CheckType::Automatic);
+  AutoUpdateChecker::CheckForUpdate(m_update_track, m_hash_override, m_check_type);
 }
 
 void Updater::CheckForUpdate()
 {
   AutoUpdateChecker::CheckForUpdate(m_update_track, m_hash_override,
                                     AutoUpdateChecker::CheckType::Manual);
-}
-
-std::string Updater::MarkDownToRichText(std::string str)
-{
-  std::istringstream stream(str);
-  std::ostringstream result;
-  std::string line;
-  bool inList = false;
-  int currentLevel = 1;
-
-  auto closeList = [&]() {
-    if (inList)
-    {
-      if (currentLevel == 2)
-        result << "</ul>";
-      result << "</ul>";
-      inList = false;
-      currentLevel = 1;
-    }
-  };
-
-  while (std::getline(stream, line))
-  {
-    // Strip trailing \r
-    if (!line.empty() && line.back() == '\r')
-      line.pop_back();
-
-    // Detect indent before stripping for bullet handling
-    size_t firstChar = line.find_first_not_of(" \t");
-
-    // Headings
-    if (firstChar == 0 && line.substr(0, 4) == "### ")
-    {
-      closeList();
-      result << "<h3>" << line.substr(4) << "</h3>";
-    }
-    else if (firstChar == 0 && line.substr(0, 3) == "## ")
-    {
-      closeList();
-      result << "<h2>" << line.substr(3) << "</h2>";
-    }
-    else if (firstChar == 0 && line.substr(0, 2) == "# ")
-    {
-      closeList();
-      result << "<h1>" << line.substr(2) << "</h1>";
-    }
-    // Bullet points
-    else if (firstChar != std::string::npos && (line[firstChar] == '-' || line[firstChar] == '*') &&
-             line.size() > firstChar + 1 && line[firstChar + 1] == ' ')
-    {
-      int level = (firstChar == 0) ? 1 : 2;
-      std::string content = line.substr(firstChar + 2);
-
-      if (!inList)
-      {
-        result << "<ul>";
-        inList = true;
-        currentLevel = 1;
-      }
-
-      if (level > currentLevel)
-      {
-        result << "<ul>";
-        currentLevel = level;
-      }
-      else if (level < currentLevel)
-      {
-        result << "</ul>";
-        currentLevel = level;
-      }
-
-      result << "<li>" << content << "</li>";
-    }
-    // Empty line
-    else if (line.empty() || firstChar == std::string::npos)
-    {
-      if (!inList)
-        result << "<br/>";
-    }
-    // Normal line
-    else
-    {
-      closeList();
-      result << line << "<br/>";
-    }
-  }
-
-  closeList();
-
-  // Inline formatting
-  std::string out = result.str();
-  auto replaceInline = [](std::string& s, const std::string& mdOpen, const std::string& mdClose,
-                          const std::string& htmlOpen, const std::string& htmlClose) {
-    size_t pos = 0;
-    while ((pos = s.find(mdOpen, pos)) != std::string::npos)
-    {
-      s.replace(pos, mdOpen.length(), htmlOpen);
-      size_t end = s.find(mdClose, pos + htmlOpen.length());
-      if (end == std::string::npos)
-        break;
-      s.replace(end, mdClose.length(), htmlClose);
-      pos = end + htmlClose.length();
-    }
-  };
-
-  replaceInline(out, "**", "**", "<strong>", "</strong>");
-  replaceInline(out, "*", "*", "<em>", "</em>");
-  replaceInline(out, "`", "`", "<code>", "</code>");
-
-  return out;
 }
 
 void Updater::ShowDownloadPrompt(const NewVersionInformation& info, const std::string& changes)

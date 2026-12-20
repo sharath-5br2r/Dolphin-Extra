@@ -46,6 +46,11 @@ public:
   // can't be parsed never matches anything.
   static bool IsSameVersion(const std::string& first, const std::string& second);
 
+  // Renders the small Markdown subset used in release notes (headings, - and * bullets, **bold**,
+  // *italic*, `code`) as Qt rich text. It doesn't escape HTML, so callers with untrusted text
+  // escape it first, as AnnouncementChecker::BodyToRichText does.
+  static std::string MarkDownToRichText(std::string str);
+
   struct NewVersionInformation
   {
     // Tag name of the GitHub release, e.g. "2.3.0".

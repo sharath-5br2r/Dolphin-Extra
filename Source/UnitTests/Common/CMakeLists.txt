@@ -1,3 +1,4 @@
+add_dolphin_test(AnnouncementsTest AnnouncementsTest.cpp)
 add_dolphin_test(AssemblerTest AssemblerTest.cpp)
 add_dolphin_test(AutoUpdateTest AutoUpdateTest.cpp)
 add_dolphin_test(BitFieldTest BitFieldTest.cpp)
