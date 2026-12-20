@@ -147,7 +147,7 @@ std::set<u32> AnnouncementChecker::ParseSeenIds(std::string_view seen)
   for (const std::string& part : SplitString(std::string(seen), ','))
   {
     const std::string trimmed(StripWhitespace(part));
-    u32 id;
+    u32 id = 0;
     // TryParse reads an empty string as 0, so skip those.
     if (!trimmed.empty() && TryParse(trimmed, &id, 10))
       ids.insert(id);
@@ -288,7 +288,7 @@ std::string AnnouncementChecker::BodyToRichText(std::string_view body)
       continue;
     }
     const size_t end = text.find(LINK_END, i);
-    size_t index;
+    size_t index = 0;
     if (end != std::string::npos && TryParse(text.substr(i + 1, end - i - 1), &index, 10) &&
         index < anchors.size())
     {
