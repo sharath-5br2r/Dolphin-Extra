@@ -3,6 +3,8 @@
 
 #include "UpdaterCommon/UpdaterCommon.h"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <set>
@@ -883,17 +885,25 @@ std::optional<Options> ParseCommandLine(std::vector<std::string>& args)
     return {};
   }
   // The URLs come from the GitHub API, which only ever serves assets over https from github.com.
+  // The repo was renamed from ProjectRio/ProjectRio to ProjectRio/client and may be renamed back,
+  // so either name's releases are accepted (UICommon/AutoUpdate.cpp checks both).
 #ifdef RIO_UPDATER_TEST_KEYS
-  constexpr std::string_view RELEASE_URL_PREFIX = "https://github.com/";  // Any test release.
+  constexpr std::array<std::string_view, 1> RELEASE_URL_PREFIXES = {
+      "https://github.com/"};  // Any test release.
 #else
-  constexpr std::string_view RELEASE_URL_PREFIX =
-      "https://github.com/ProjectRio/client/releases/download/";
+  constexpr std::array<std::string_view, 2> RELEASE_URL_PREFIXES = {
+      "https://github.com/ProjectRio/ProjectRio/releases/download/",
+      "https://github.com/ProjectRio/client/releases/download/"};
 #endif
   for (const std::string* const url :
        {&opts.package_url, &opts.manifest_url, &opts.manifest_signature_url})
   {
-    if (!url->starts_with(RELEASE_URL_PREFIX))
+    if (std::ranges::none_of(RELEASE_URL_PREFIXES, [url](std::string_view prefix) {
+          return url->starts_with(prefix);
+        }))
+    {
       return {};
+    }
   }
 
   // Optional arguments.

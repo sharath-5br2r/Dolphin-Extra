@@ -1,13 +1,17 @@
 # AutoUpdate Overview
 Project Rio updates itself straight from the GitHub releases page of
-[ProjectRio/client](https://github.com/ProjectRio/client). This overview describes the
-update flow, which is spread across a number of files.
+[ProjectRio/client](https://github.com/ProjectRio/client). The repo was renamed from
+ProjectRio/ProjectRio and may be renamed back, so clients check both names and take the newer
+release. This overview describes the update flow, which is spread across a number of files.
 
 ## General notes:
 * Update *checks* run on every platform. Actually *installing* an update needs the separate
   updater application, which is built and shipped on Windows and macOS. Where it is missing (a
   Linux AppImage, a Flatpak, or a build made without it), the user is told a new version exists
   and is pointed at the Project Rio website instead.
+* Both repo names are asked for their latest release, and the one with the higher tag is used. A
+  name with no repo behind it just fails its check, and the check only fails when neither name
+  gives a release. Assets are accepted from either name's download URLs.
 * The tag name of the latest GitHub release is the version number, compared against
   `RIO_REV_STR` in Common/Version.cpp. Tags are ordered numerically ("2.10.0" > "2.9.1"), so
   running a build newer than the latest release never prompts.
@@ -135,7 +139,8 @@ pushed.
 ## Class and file responsibilities:
 * AutoUpdateChecker (UICommon/AutoUpdate.h): Checks if an update is available.
     * Deletes the leftover updater from a previous update.
-    * Fetches `/releases/latest` from the GitHub API and compares the tag against this build.
+    * Fetches `/releases/latest` from the GitHub API for both repo names, keeps the newer release,
+      and compares its tag against this build.
     * Picks the release asset matching this platform and verifies its URL is a GitHub release
       asset URL. Does the same for `update_manifest.json` and `update_manifest.sig`, and offers no
       install if either is missing.
@@ -281,7 +286,7 @@ Updater.exe --package-url=<asset url> --package-filename=<asset name> \
             --install-base-path=<dir> --log-file=<path>
 ```
 
-It refuses any URL outside ProjectRio/client's releases, and a release that doesn't pass the
+It refuses any URL outside the releases of ProjectRio/client or ProjectRio/ProjectRio, and a release that doesn't pass the
 checks under "Signing". On Windows `--install-base-path` must be the updater's own folder, since
 that's the folder it asked for administrator rights over. A `--log-file` is only opened if it's
 named `Updater.log`. Add `--parent-pid` to make it wait for
