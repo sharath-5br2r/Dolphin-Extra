@@ -8,7 +8,7 @@ BREW_PREFIX=$(brew --prefix)
 export LIBRARY_PATH=$LIBRARY_PATH:${BREW_PREFIX}/lib:/usr/local/lib:/usr/lib/
 
 # Build against Homebrew's Qt unless QT_PATH names another Qt install, such as Qt's official
-# macOS build (the folder that holds lib/cmake/Qt6). CI uses QT_PATH for the arm64 build.
+# macOS build (the folder that holds lib/cmake/Qt6). CI uses QT_PATH for both macOS builds.
 if [ -n "${QT_PATH}" ]; then
     CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${QT_PATH} -DQt6_DIR=${QT_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
 else

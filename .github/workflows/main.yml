@@ -246,56 +246,60 @@ jobs:
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1
 
-          # Qt comes from two places, one per chip.
+          # Qt doesn't come from Homebrew. Both chips use Qt's official 6.12.1 build, installed by
+          # the next step; it's a universal build, so one download covers arm64 and x86_64. 6.12.1
+          # is the first Qt that draws item-view checkboxes (the Gecko, AR and Patches lists) on
+          # macOS 27 (QTBUG-150017), and the official build doesn't depend on which formulae the
+          # image's Homebrew snapshot has. Any Homebrew Qt on the image is removed so it can't end
+          # up in the bundle.
           #
-          # arm64 uses Qt's official 6.12.1 build, installed by the next step. 6.12.1 is the first
-          # Qt that draws item-view checkboxes (the Gecko, AR and Patches lists) on macOS 27
-          # (QTBUG-150017). Qt's official build is the exact Qt that was tested on macOS 27, and it
-          # doesn't depend on which formulae the image's Homebrew snapshot has (with auto-update
-          # off, that snapshot still installs Qt 6.11.2). Any Homebrew Qt on the image is removed
-          # so it can't end up in the bundle.
-          #
-          # x86_64 stays on Homebrew's qtbase 6.11.0. Homebrew no longer bottles Qt for Intel Macs,
-          # and Intel Macs can't run macOS 27, so they don't need 6.12.1. qtbase 6.11.1 broke the
-          # 4:3 snap after a fullscreen toggle; the client now opts out of the Qt layer behind that
-          # (QT_MAC_NO_CONTAINER_LAYER in DolphinQt/Main.cpp), but the pin keeps this build on the
-          # Qt it has shipped with. `qt` depends on `qtbase` without a version constraint, so
-          # installing 6.11.0 first satisfies the `qt@6` install below and it won't upgrade qtbase.
-          # homebrew-core commit for qtbase 6.11.0 (bottled for sonoma, which covers macos-26-intel).
+          # Intel used to install a pinned Homebrew qtbase 6.11.0 from a local tap. Homebrew no
+          # longer publishes Intel bottles for most new versions, and from a local tap brew can't
+          # find homebrew-core's bottle either, so that compiled Qt and its build tools (cmake,
+          # python, meson, ...) from source and took well over an hour. The 6.11.1 fullscreen
+          # 4:3-snap regression that pin avoided is handled in the client
+          # (QT_MAC_NO_CONTAINER_LAYER in DolphinQt/Main.cpp).
+          brew uninstall --ignore-dependencies qt qtsvg qtbase 2>/dev/null || true
           DEPS=(ccache ffmpeg libpng pkgconfig libao sound-touch hidapi icu4c)
           if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            QTBASE_REF="56729e9a19c74be24ba16e2bef7dfa9ab6e07a76"
-            PIN_TAP_DIR="$(brew --repository)/Library/Taps/local/homebrew-qtpin/Formula"
-            mkdir -p "$PIN_TAP_DIR"
-            curl -fsSL "https://raw.githubusercontent.com/Homebrew/homebrew-core/${QTBASE_REF}/Formula/q/qtbase.rb" \
-              -o "$PIN_TAP_DIR/qtbase.rb"
-            brew uninstall --ignore-dependencies qtbase 2>/dev/null || true
-            brew install local/qtpin/qtbase
-            brew pin qtbase
-            DEPS+=(qt@6)
-          else
-            brew uninstall --ignore-dependencies qt qtsvg qtbase 2>/dev/null || true
+            # Homebrew stopped building bottles for Intel in September 2026, so a brew install
+            # here compiles the formula and every outdated dependency from source: ccache alone
+            # pulls in llvm, rust and python, far past the job's time limit. So Intel installs
+            # nothing from Homebrew. The build doesn't need most of the list: soundtouch and PNG
+            # come from Externals/, hidapi falls back to Externals/, nothing uses icu4c or libao,
+            # and pkg-config is on the image. Without ffmpeg the Intel build has no AVI frame dumps.
+            DEPS=()
+            # ccache's official release is a universal binary.
+            CCACHE_VERSION=4.14.4
+            CCACHE_SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+            curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+              "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+            echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+            tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+            sudo install -m 755 "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
+            ccache --version | head -1
           fi
 
-          # The runner image ships openssl@3 linked, and Qt's dependencies now pull in openssl@4.
+          # The runner image ships openssl@3 linked, and the dependencies can pull in openssl@4.
           # Both can be installed, but only one can own the `openssl` command, and brew fails the
           # install rather than replace the link. Rio doesn't use the command, so drop openssl@3's
           # links; its libraries stay installed for the tools on the image that use them. If brew
           # upgrades openssl@3 during the install, that links it again, so on a failure give the
           # command to openssl@4 and run the install once more. A real failure still fails the retry.
-          brew unlink openssl@3 || true
-          if ! brew install "${DEPS[@]}"; then
+          if [ "${#DEPS[@]}" -gt 0 ]; then
             brew unlink openssl@3 || true
-            brew link --overwrite openssl@4 || true
-            brew install "${DEPS[@]}"
+            if ! brew install "${DEPS[@]}"; then
+              brew unlink openssl@3 || true
+              brew link --overwrite openssl@4 || true
+              brew install "${DEPS[@]}"
+            fi
           fi
           brew unlink fmt || true
-      - name: "Install Qt 6.12.1 (arm64)"
-        if: matrix.arch == 'arm64'
+      - name: "Install Qt 6.12.1"
         shell: bash
         run: |
-          # Qt's official macOS build. build-mac.sh builds against the folder in QT_PATH instead of
-          # Homebrew's Qt.
+          # Qt's official macOS build (universal, so the same download serves both chips).
+          # build-mac.sh builds against the folder in QT_PATH instead of Homebrew's Qt.
           python -m pip install --disable-pip-version-check "aqtinstall==3.3.0"
           python -m aqt install-qt mac desktop 6.12.1 clang_64 --outputdir "$RUNNER_TEMP/Qt"
           echo "QT_PATH=$RUNNER_TEMP/Qt/6.12.1/macos" >> "$GITHUB_ENV"
