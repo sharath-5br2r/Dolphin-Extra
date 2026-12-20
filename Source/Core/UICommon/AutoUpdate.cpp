@@ -62,12 +62,23 @@ constexpr char MANIFEST_SIGNATURE_NAME[] = "update_manifest.sig";
 
 // In a build with RIO_UPDATER_TEST_KEYS, setting RIO_UPDATE_REPO (e.g. "someone/ProjectRio") checks
 // and downloads from that repo's releases instead, so the whole update flow can be tested against
-// a throwaway release on a fork.
+// a throwaway release on a fork. A comma-separated list ("someone/old,someone/new") is checked like
+// UPDATE_REPOS, to test the newer-release choice and a renamed repo.
 std::vector<std::string> UpdateRepos()
 {
 #ifdef RIO_UPDATER_TEST_KEYS
-  if (const char* repo = std::getenv("RIO_UPDATE_REPO"); repo && *repo)
-    return {repo};
+  if (const char* env = std::getenv("RIO_UPDATE_REPO"); env && *env)
+  {
+    std::vector<std::string> repos;
+    for (const std::string& part : SplitString(env, ','))
+    {
+      const std::string_view repo = StripWhitespace(part);
+      if (!repo.empty())
+        repos.emplace_back(repo);
+    }
+    if (!repos.empty())
+      return repos;
+  }
 #endif
   return {UPDATE_REPOS.begin(), UPDATE_REPOS.end()};
 }
