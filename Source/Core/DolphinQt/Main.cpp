@@ -29,6 +29,7 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 
+#include "DolphinQt/Announcements.h"
 #include "DolphinQt/Host.h"
 #include "DolphinQt/MainWindow.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
@@ -297,6 +298,12 @@ int main(int argc, char* argv[])
     {
       auto* updater = new Updater(&win, Config::Get(Config::MAIN_AUTOUPDATE_UPDATE_TRACK),
                                   Config::Get(Config::MAIN_AUTOUPDATE_HASH_OVERRIDE));
+      // Announcements from Rio Web come after the update check, so their popup never lands on top
+      // of the update prompt. Skip them if the user chose to update now, which closes Rio.
+      QObject::connect(updater, &QThread::finished, &win, [&win] {
+        if (win.isVisible())
+          (new Announcements(&win))->start();
+      });
       updater->start();
     }
 

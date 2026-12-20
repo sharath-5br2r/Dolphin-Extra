@@ -1,4 +1,6 @@
 add_library(uicommon
+  Announcements.cpp
+  Announcements.h
   AutoUpdate.cpp
   AutoUpdate.h
   CommandLineParse.cpp

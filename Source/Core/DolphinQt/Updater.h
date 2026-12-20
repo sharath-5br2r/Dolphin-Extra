@@ -22,7 +22,8 @@ public:
   void run() override;
   void OnUpdateAvailable(const NewVersionInformation& info) override;
   void CheckForUpdate();
-  std::string MarkDownToRichText(std::string str);
+  // Also renders announcement bodies (DolphinQt/Announcements.cpp).
+  static std::string MarkDownToRichText(std::string str);
 
 private:
   // Shown when we can't install the update ourselves: tells the user where to get it instead.
