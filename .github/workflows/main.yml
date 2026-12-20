@@ -259,12 +259,25 @@ jobs:
           # python, meson, ...) from source and took well over an hour. The 6.11.1 fullscreen
           # 4:3-snap regression that pin avoided is handled in the client
           # (QT_MAC_NO_CONTAINER_LAYER in DolphinQt/Main.cpp).
-          DEPS=(ccache ffmpeg libpng pkgconfig libao sound-touch hidapi icu4c)
           brew uninstall --ignore-dependencies qt qtsvg qtbase 2>/dev/null || true
+          DEPS=(ccache ffmpeg libpng pkgconfig libao sound-touch hidapi icu4c)
           if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            # Use what the image already has rather than upgrading it: a new version usually has
-            # no Intel bottle and would be compiled.
-            export HOMEBREW_NO_INSTALL_UPGRADE=1
+            # Homebrew stopped building bottles for Intel in September 2026, so a brew install
+            # here compiles the formula and every outdated dependency from source: ccache alone
+            # pulls in llvm, rust and python, far past the job's time limit. So Intel installs
+            # nothing from Homebrew. The build doesn't need most of the list: soundtouch and PNG
+            # come from Externals/, hidapi falls back to Externals/, nothing uses icu4c or libao,
+            # and pkg-config is on the image. Without ffmpeg the Intel build has no AVI frame dumps.
+            DEPS=()
+            # ccache's official release is a universal binary.
+            CCACHE_VERSION=4.14.4
+            CCACHE_SHA256=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+            curl -fsSL -o "$RUNNER_TEMP/ccache.tar.gz" \
+              "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+            echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+            tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+            sudo install -m 755 "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
+            ccache --version | head -1
           fi
 
           # The runner image ships openssl@3 linked, and the dependencies can pull in openssl@4.
@@ -273,11 +286,13 @@ jobs:
           # links; its libraries stay installed for the tools on the image that use them. If brew
           # upgrades openssl@3 during the install, that links it again, so on a failure give the
           # command to openssl@4 and run the install once more. A real failure still fails the retry.
-          brew unlink openssl@3 || true
-          if ! brew install "${DEPS[@]}"; then
+          if [ "${#DEPS[@]}" -gt 0 ]; then
             brew unlink openssl@3 || true
-            brew link --overwrite openssl@4 || true
-            brew install "${DEPS[@]}"
+            if ! brew install "${DEPS[@]}"; then
+              brew unlink openssl@3 || true
+              brew link --overwrite openssl@4 || true
+              brew install "${DEPS[@]}"
+            fi
           fi
           brew unlink fmt || true
       - name: "Install Qt 6.12.1"
