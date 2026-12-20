@@ -13,7 +13,15 @@ if [ -n "${QT_PATH}" ]; then
     CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${QT_PATH} -DQt6_DIR=${QT_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
 else
     QT_BREW_PATH=$(brew --prefix qt@6)
-    CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+    if [ -d "${QT_BREW_PATH}/lib/cmake/Qt6" ]; then
+        CMAKE_FLAGS="-DQt6_DIR=${QT_BREW_PATH}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+    else
+        # Homebrew splits Qt into formulae per module (qtbase, qtsvg, ...). Without the `qt`
+        # meta-package, opt/qt doesn't exist (brew --prefix prints it anyway), but every module
+        # is linked into the Homebrew prefix itself, so point CMake there.
+        echo "No Qt at ${QT_BREW_PATH}, using Homebrew's Qt modules in ${BREW_PREFIX}"
+        CMAKE_FLAGS="-DCMAKE_PREFIX_PATH=${BREW_PREFIX} -DQt6_DIR=${BREW_PREFIX}/lib/cmake/Qt6 -DENABLE_NOGUI=false"
+    fi
 fi
 
 # Disable CMake's POST_BUILD codesign step. Any signature it produced would be
