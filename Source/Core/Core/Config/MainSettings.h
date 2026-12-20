@@ -305,6 +305,11 @@ extern const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
 extern const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK;
 extern const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE;
 
+// Main.Announcements
+
+// Ids of the Rio Web announcements this install has already shown, comma-separated.
+extern const Info<std::string> MAIN_ANNOUNCEMENTS_SEEN;
+
 // Main.Movie
 
 extern const Info<bool> MAIN_MOVIE_PAUSE_MOVIE;

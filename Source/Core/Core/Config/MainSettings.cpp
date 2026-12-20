@@ -477,6 +477,10 @@ const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK{
 const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE{{System::Main, "AutoUpdate", "HashOverride"},
                                                       ""};
 
+// Main.Announcements
+
+const Info<std::string> MAIN_ANNOUNCEMENTS_SEEN{{System::Main, "Announcements", "Seen"}, ""};
+
 // Main.Movie
 
 const Info<bool> MAIN_MOVIE_PAUSE_MOVIE{{System::Main, "Movie", "PauseMovie"}, false};

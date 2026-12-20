@@ -546,6 +546,7 @@
     <ClInclude Include="InputCommon\InputConfig.h" />
     <ClInclude Include="InputCommon\InputProfile.h" />
     <ClInclude Include="InputCommon\KeyboardStatus.h" />
+    <ClInclude Include="UICommon\Announcements.h" />
     <ClInclude Include="UICommon\AutoUpdate.h" />
     <ClInclude Include="UICommon\CommandLineParse.h" />
     <ClInclude Include="UICommon\Disassembler.h" />
@@ -1203,6 +1204,7 @@
     <ClCompile Include="InputCommon\ImageOperations.cpp" />
     <ClCompile Include="InputCommon\InputConfig.cpp" />
     <ClCompile Include="InputCommon\InputProfile.cpp" />
+    <ClCompile Include="UICommon\Announcements.cpp" />
     <ClCompile Include="UICommon\AutoUpdate.cpp" />
     <ClCompile Include="UICommon\CommandLineParse.cpp" />
     <ClCompile Include="UICommon\Disassembler.cpp" />
