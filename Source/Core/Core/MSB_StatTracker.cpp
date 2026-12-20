@@ -1083,6 +1083,8 @@ std::string StatTracker::getStatJSON(bool inDecode, bool hide_riokey){
     json_stream << "  \"StadiumID\": " << decode("Stadium", m_game_info.stadium, inDecode) << ",\n";
     json_stream << "  \"Away Player\": \"" << away_player_info << "\",\n"; //TODO MAKE THIS AN ID
     json_stream << "  \"Home Player\": \"" << home_player_info << "\",\n";
+    json_stream << "  \"Away Logo\": " << decode("Logo", m_game_info.away_logo, inDecode) << ",\n";
+    json_stream << "  \"Home Logo\": " << decode("Logo", m_game_info.home_logo, inDecode) << ",\n";
 
     json_stream << "  \"Away Score\": " << std::dec << m_game_info.away_score << ",\n";
     json_stream << "  \"Home Score\": " << std::dec << m_game_info.home_score << ",\n";
