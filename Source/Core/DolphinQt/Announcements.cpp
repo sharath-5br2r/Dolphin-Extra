@@ -3,6 +3,8 @@
 
 #include "DolphinQt/Announcements.h"
 
+#include <algorithm>
+#include <cmath>
 #include <set>
 #include <vector>
 
@@ -10,8 +12,11 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFont>
+#include <QFrame>
 #include <QLabel>
 #include <QPushButton>
+#include <QTextDocument>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QUrl>
@@ -31,6 +36,10 @@ namespace
 {
 // How often to look again while Rio is busy (in a game, in netplay, or showing another dialog).
 constexpr int RETRY_MS = 3000;
+
+// Width of the body text, and the height past which a long body scrolls instead of growing.
+constexpr int BODY_WIDTH = 460;
+constexpr int MAX_BODY_HEIGHT = 380;
 }  // namespace
 
 AnnouncementFetcher::AnnouncementFetcher()
@@ -133,14 +142,36 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   dialog->setWindowTitle(tr("Project Rio announcement"));
   dialog->setWindowFlags(dialog->windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
-  auto* label = new QLabel(
-      QStringLiteral("<h2>%1</h2>").arg(QString::fromStdString(announcement.title).toHtmlEscaped()));
-  label->setTextFormat(Qt::RichText);
-  label->setWordWrap(true);
+  // A bold title the size of the update prompt's heading, on the same left edge as the body.
+  // A font rather than <h2> markup, which would add margins that push it out of line.
+  auto* title = new QLabel(QString::fromStdString(announcement.title));
+  title->setTextFormat(Qt::PlainText);
+  title->setWordWrap(true);
+  QFont title_font = title->font();
+  title_font.setPointSizeF(title_font.pointSizeF() * 1.3);
+  title_font.setBold(true);
+  title->setFont(title_font);
+  title->setFixedWidth(BODY_WIDTH);
 
+  // The body reads as part of the dialog rather than a box inside it: no frame, no background, no
+  // inner margin, and only as tall as its text, scrolling only past MAX_BODY_HEIGHT.
   auto* body = new QTextBrowser;
+  body->setFrameShape(QFrame::NoFrame);
+  body->viewport()->setAutoFillBackground(false);
+  body->setStyleSheet(QStringLiteral("QTextBrowser { background: transparent; }"));
+  body->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  body->document()->setDocumentMargin(0);
+  body->document()->setDefaultStyleSheet(
+      // Headings in a body stay smaller than the title.
+      QStringLiteral("h1, h2, h3 { font-size: medium; margin-top: 4px; margin-bottom: 2px; }"
+                     "ul { margin-top: 2px; margin-bottom: 8px; }"));
   body->setHtml(QString::fromStdString(AnnouncementChecker::BodyToRichText(announcement.body)));
-  body->setMinimumHeight(250);
+  body->setFixedWidth(BODY_WIDTH);
+  body->document()->setTextWidth(BODY_WIDTH);
+  const int content_height = static_cast<int>(std::ceil(body->document()->size().height()));
+  body->setFixedHeight(std::clamp(content_height, 1, MAX_BODY_HEIGHT));
+  body->setVerticalScrollBarPolicy(content_height > MAX_BODY_HEIGHT ? Qt::ScrollBarAsNeeded :
+                                                                      Qt::ScrollBarAlwaysOff);
   // Open links ourselves, and only http(s) ones, rather than letting Qt follow any href.
   body->setOpenLinks(false);
   connect(body, &QTextBrowser::anchorClicked, this, [](const QUrl& url) {
@@ -167,13 +198,28 @@ void Announcements::Show(const AnnouncementChecker::Announcement& announcement)
   connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 
+  // Faint 1px lines set the body apart from the title and the buttons. Grey at low opacity stays
+  // subtle on both dark and light themes, where a sunken frame line draws bright.
+  auto separator = [] {
+    auto* line = new QFrame;
+    line->setFixedHeight(1);
+    line->setStyleSheet(
+        QStringLiteral("QFrame { background-color: rgba(128, 128, 128, 0.25); border: none; }"));
+    return line;
+  };
+
   auto* layout = new QVBoxLayout;
-  layout->addWidget(label);
+  layout->setContentsMargins(20, 18, 20, 16);
+  layout->setSpacing(12);
+  layout->addWidget(title);
+  layout->addWidget(separator());
   layout->addWidget(body);
+  layout->addWidget(separator());
   layout->addWidget(buttons);
+  // The dialog takes exactly the size its contents need.
+  layout->setSizeConstraint(QLayout::SetFixedSize);
   dialog->setLayout(layout);
   SetQWidgetWindowDecorations(dialog);
-  dialog->resize(500, 450);
 
   // "Got It" or "Check for Updates" dismiss it for good. "Remind Me Later" or the window's close
   // button show it again next launch.

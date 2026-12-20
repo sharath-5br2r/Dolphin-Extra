@@ -57,7 +57,8 @@ public:
                                               std::set<u32>* seen);
 
   // Renders a body as Qt rich text. All HTML in the body is escaped first, so the only markup is
-  // what the Markdown makes, and the only links are http:// and https:// ones.
+  // what the Markdown makes, and the only links are http:// and https:// ones. Trailing line breaks
+  // are dropped, so the text ends where its last line does.
   static std::string BodyToRichText(std::string_view body);
 
   // True for the links an announcement may open: http:// or https:// with a host.

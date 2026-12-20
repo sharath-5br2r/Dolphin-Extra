@@ -247,6 +247,37 @@ std::string AnnouncementChecker::BodyToRichText(std::string_view body)
 
   text = AutoUpdateChecker::MarkDownToRichText(std::move(text));
 
+  // A heading is already its own block, so the blank line people usually leave after one would
+  // only add an empty line under it.
+  // One pass over the text, so it costs the same however many blank lines follow.
+  {
+    static constexpr std::string_view BR = "<br/>";
+    std::string trimmed;
+    trimmed.reserve(text.size());
+    size_t pos = 0;
+    while (pos < text.size())
+    {
+      const size_t close = text.find("</h", pos);
+      if (close == std::string::npos || close + 5 > text.size() || text[close + 3] < '1' ||
+          text[close + 3] > '3' || text[close + 4] != '>')
+      {
+        const size_t stop = close == std::string::npos ? text.size() : close + 1;
+        trimmed.append(text, pos, stop - pos);
+        pos = stop;
+        continue;
+      }
+      trimmed.append(text, pos, close + 5 - pos);
+      pos = close + 5;
+      while (text.compare(pos, BR.size(), BR) == 0)
+        pos += BR.size();
+    }
+    text = std::move(trimmed);
+  }
+
+  // The renderer ends every line with <br/>; one at the very end is just empty space under the text.
+  while (text.size() >= 5 && text.compare(text.size() - 5, 5, "<br/>") == 0)
+    text.resize(text.size() - 5);
+
   // Put the links back.
   out.clear();
   for (size_t i = 0; i < text.size(); ++i)

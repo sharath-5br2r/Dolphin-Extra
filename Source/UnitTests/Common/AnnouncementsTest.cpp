@@ -91,36 +91,44 @@ TEST(Announcements, BodyToRichText)
 {
   // HTML in a body is shown as text, never as markup.
   EXPECT_EQ(Checker::BodyToRichText("<b>hi</b> & <img src=x>"),
-            "&lt;b&gt;hi&lt;/b&gt; &amp; &lt;img src=x&gt;<br/>");
+            "&lt;b&gt;hi&lt;/b&gt; &amp; &lt;img src=x&gt;");
 
   // Markdown links and bare URLs become links.
   EXPECT_EQ(Checker::BodyToRichText("Join [our Discord](https://discord.gg/abc)."),
-            "Join <a href=\"https://discord.gg/abc\">our Discord</a>.<br/>");
+            "Join <a href=\"https://discord.gg/abc\">our Discord</a>.");
   EXPECT_EQ(Checker::BodyToRichText("See https://projectrio.online/news."),
-            "See <a href=\"https://projectrio.online/news\">https://projectrio.online/news</a>."
-            "<br/>");
+            "See <a href=\"https://projectrio.online/news\">https://projectrio.online/news</a>.");
   EXPECT_EQ(Checker::BodyToRichText("\"https://a.com\""),
-            "&quot;<a href=\"https://a.com\">https://a.com</a>&quot;<br/>");
+            "&quot;<a href=\"https://a.com\">https://a.com</a>&quot;");
 
   // Query strings keep their escaping, which is what an href needs.
   EXPECT_EQ(Checker::BodyToRichText("https://a.com/?x=1&y=2"),
-            "<a href=\"https://a.com/?x=1&amp;y=2\">https://a.com/?x=1&amp;y=2</a><br/>");
+            "<a href=\"https://a.com/?x=1&amp;y=2\">https://a.com/?x=1&amp;y=2</a>");
 
   // The Markdown renderer's * handling doesn't reach inside a URL.
   EXPECT_EQ(Checker::BodyToRichText("**Bold** https://a.com/*star*"),
-            "<strong>Bold</strong> <a href=\"https://a.com/*star*\">https://a.com/*star*</a><br/>");
+            "<strong>Bold</strong> <a href=\"https://a.com/*star*\">https://a.com/*star*</a>");
 
   EXPECT_EQ(Checker::BodyToRichText("[Foo](https://en.wikipedia.org/wiki/Foo_(bar))"),
-            "<a href=\"https://en.wikipedia.org/wiki/Foo_(bar)\">Foo</a><br/>");
+            "<a href=\"https://en.wikipedia.org/wiki/Foo_(bar)\">Foo</a>");
 
   // Only http(s) links are made: anything else keeps its label as plain text.
-  EXPECT_EQ(Checker::BodyToRichText("[click](javascript:alert(1))"), "click<br/>");
-  EXPECT_EQ(Checker::BodyToRichText("[open](file:///etc/passwd)"), "open<br/>");
+  EXPECT_EQ(Checker::BodyToRichText("[click](javascript:alert(1))"), "click");
+  EXPECT_EQ(Checker::BodyToRichText("[open](file:///etc/passwd)"), "open");
 
   // Links inside bullets.
   EXPECT_EQ(Checker::BodyToRichText("- [Rules](https://a.com/rules)"),
             "<ul><li><a href=\"https://a.com/rules\">Rules</a></li></ul>");
 
+  // A blank line after a heading doesn't add an empty line under it.
+  EXPECT_EQ(Checker::BodyToRichText("## Rules\n\n- One"), "<h2>Rules</h2><ul><li>One</li></ul>");
+  EXPECT_EQ(Checker::BodyToRichText("# A\n\n\n\nB"), "<h1>A</h1>B");
+  // Many blank lines are handled in one pass rather than one pass per line.
+  EXPECT_EQ(Checker::BodyToRichText("## A" + std::string(200000, '\n') + "B"), "<h2>A</h2>B");
+
+  // Blank lines between paragraphs stay; trailing ones don't.
+  EXPECT_EQ(Checker::BodyToRichText("One\n\nTwo\n\n\n"), "One<br/><br/>Two");
+
   // A body can't smuggle in the placeholder characters links use internally.
-  EXPECT_EQ(Checker::BodyToRichText("a\x01" "0\x02" "b"), "a0b<br/>");
+  EXPECT_EQ(Checker::BodyToRichText("a\x01" "0\x02" "b"), "a0b");
 }
