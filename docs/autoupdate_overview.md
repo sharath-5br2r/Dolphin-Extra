@@ -1,13 +1,17 @@
 # AutoUpdate Overview
 Project Rio updates itself straight from the GitHub releases page of
-[ProjectRio/ProjectRio](https://github.com/ProjectRio/ProjectRio). This overview describes the
-update flow, which is spread across a number of files.
+[ProjectRio/client](https://github.com/ProjectRio/client). The repo was renamed from
+ProjectRio/ProjectRio and may be renamed back, so clients check both names and take the newer
+release. This overview describes the update flow, which is spread across a number of files.
 
 ## General notes:
 * Update *checks* run on every platform. Actually *installing* an update needs the separate
   updater application, which is built and shipped on Windows and macOS. Where it is missing (a
   Linux AppImage, a Flatpak, or a build made without it), the user is told a new version exists
   and is pointed at the Project Rio website instead.
+* Both repo names are asked for their latest release, and the one with the higher tag is used. A
+  name with no repo behind it just fails its check, and the check only fails when neither name
+  gives a release. Assets are accepted from either name's download URLs.
 * The tag name of the latest GitHub release is the version number, compared against
   `RIO_REV_STR` in Common/Version.cpp. Tags are ordered numerically ("2.10.0" > "2.9.1"), so
   running a build newer than the latest release never prompts.
@@ -135,7 +139,8 @@ pushed.
 ## Class and file responsibilities:
 * AutoUpdateChecker (UICommon/AutoUpdate.h): Checks if an update is available.
     * Deletes the leftover updater from a previous update.
-    * Fetches `/releases/latest` from the GitHub API and compares the tag against this build.
+    * Fetches `/releases/latest` from the GitHub API for both repo names, keeps the newer release,
+      and compares its tag against this build.
     * Picks the release asset matching this platform and verifies its URL is a GitHub release
       asset URL. Does the same for `update_manifest.json` and `update_manifest.sig`, and offers no
       install if either is missing.
@@ -262,7 +267,11 @@ The whole flow can be run against a throwaway release without touching the real 
    trusts only the test key and must never be published, and a build without the option can't
    accept a release signed with it. Run it with `RIO_UPDATE_REPO=<owner>/<repo>` set, which only
    works in such a build. That redirects both the release check and the URL prefix downloads are
-   allowed from, and the updater accepts any `https://github.com/` URL. Use a copy of
+   allowed from, and the updater accepts any `https://github.com/` URL. A comma-separated list,
+   such as `RIO_UPDATE_REPO=<owner>/<old>,<owner>/<new>`, is checked the way the two real repo
+   names are: each is asked for its latest release and the newer one wins. That tests the real
+   setup: publish on repo A, rename it to B and list both names, then check that the update still
+   installs; or publish different versions on two repos; or list a repo that doesn't exist. Use a copy of
    the install: on Windows the installer asset rewrites the Start menu/desktop shortcuts and the
    Add/Remove Programs entry even when it installs into another folder.
 5. Choose "Install Update". Rio should close, the updater should download, verify and install,
@@ -281,8 +290,8 @@ Updater.exe --package-url=<asset url> --package-filename=<asset name> \
             --install-base-path=<dir> --log-file=<path>
 ```
 
-It refuses any URL outside ProjectRio/ProjectRio's releases, and a release that doesn't pass the
-checks under "Signing". On Windows `--install-base-path` must be the updater's own folder, since
+It refuses any URL outside the releases of ProjectRio/client or ProjectRio/ProjectRio, and a
+release that doesn't pass the checks under "Signing". On Windows `--install-base-path` must be the updater's own folder, since
 that's the folder it asked for administrator rights over. A `--log-file` is only opened if it's
 named `Updater.log`. Add `--parent-pid` to make it wait for
 a process to exit first, and `--binary-to-restart` to have it relaunch Rio afterwards.

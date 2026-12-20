@@ -185,7 +185,7 @@ void Error(const std::string& text)
                  UTF8ToWString(text) + L"\n" +
                  L"If the issue persists, please download the latest version manually from "
                  L"projectrio.online and install it over your existing installation.\n" +
-                 L"Also consider filing a bug at github.com/ProjectRio/ProjectRio/issues";
+                 L"Also consider filing a bug at github.com/ProjectRio/client/issues";
 
   MessageBox(nullptr, message.c_str(), L"Error", MB_ICONERROR);
 
