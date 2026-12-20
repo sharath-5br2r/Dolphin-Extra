@@ -433,9 +433,18 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                 }
 
                 break;
-            case (EVENT_STATE::MONITOR_RUNNERS):
-                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) &&
-                    static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) != SPECIAL_LIVE_BALL_REASON::PICKOFF){
+            case (EVENT_STATE::MONITOR_RUNNERS): {
+                // The pickoff reason is only cleared when the next at-bat starts, so a pickoff for
+                // the game's last out ends its play with the end-of-game flag instead
+                const bool pickoff = static_cast<SPECIAL_LIVE_BALL_REASON>(PowerPC::MMU::HostRead_U8(guard, aAB_SpecialLiveBallReason)) == SPECIAL_LIVE_BALL_REASON::PICKOFF;
+                const bool game_over_on_pickoff = pickoff && PowerPC::MMU::HostRead_U8(guard, aEndOfGameFlag) == 1;
+                if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown) && (!pickoff || game_over_on_pickoff)){
+                    // The game sets the runner's out and the end-of-game flag on the same frame
+                    if (game_over_on_pickoff){
+                        for (std::optional<Runner>* runner : {&m_game_info.getCurrentEvent().runner_1, &m_game_info.getCurrentEvent().runner_2, &m_game_info.getCurrentEvent().runner_3}){
+                            if (runner->has_value()) { logRunnerEvents(guard, &runner->value()); }
+                        }
+                    }
                     m_game_info.getCurrentEvent().dead_ball_reason = PowerPC::MMU::HostRead_U8(guard, aAB_DeadBallReason);
                     m_game_info.getCurrentEvent().result_of_atbat = PowerPC::MMU::HostRead_U8(guard, aAB_FinalResult);
                     m_game_info.getCurrentEvent().final_ball_result = PowerPC::MMU::HostRead_U8(guard, aAB_ContactResult);
@@ -463,6 +472,7 @@ void StatTracker::lookForTriggerEvents(const Core::CPUThreadGuard& guard)
                     }
                 }
                 break;
+            }
             case (EVENT_STATE::PLAY_OVER):
                 if (!PowerPC::MMU::HostRead_U8(guard, aAB_PitchThrown)){
                     m_game_info.getCurrentEvent().rbi = PowerPC::MMU::HostRead_U8(guard, aAB_RBI);
