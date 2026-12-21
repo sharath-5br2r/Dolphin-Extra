@@ -9,6 +9,7 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Contains.h"
+#include "Common/Logging/Log.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/GraphicsSettings.h"
@@ -221,6 +222,12 @@ void VideoConfig::VerifyValidity()
 
   if (!Common::Contains(g_backend_info.AAModes, iMultisamples))
     iMultisamples = 1;
+
+  if (stereo_mode < StereoMode::Off || stereo_mode > StereoMode::Passive)
+  {
+    ERROR_LOG_FMT(VIDEO, "Invalid stereo mode: {}", std::to_underlying(stereo_mode));
+    stereo_mode = StereoMode::Off;
+  }
 
   // Anaglyph and Passive were implemented by the legacy post-processing shader, which no longer
   // exists. Their enumerators stay so old GFX.ini values keep parsing, but honouring one now just
