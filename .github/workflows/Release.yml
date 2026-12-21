@@ -103,7 +103,7 @@ jobs:
 
               import os, re, subprocess
               release_tag = os.environ.get("RELEASE_TAG", "").strip()
-              tag_re = re.compile(r"^v\d{4}[a-zA-Z]?-\d+$")
+              tag_re = re.compile(r"^\d{4}[a-zA-Z]?-\d+$")
               all_tags = subprocess.check_output(
                   ["git", "tag", "--sort=-v:refname"], text=True
               ).splitlines()
