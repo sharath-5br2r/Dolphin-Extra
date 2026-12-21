@@ -6,8 +6,8 @@ _mainpkgname="$_projectname-extra"
 _toolpkgname="$_projectname-extra-tool"
 pkgbase="$_mainpkgname-git"
 pkgname=("$pkgbase" "$_toolpkgname-git")
-pkgver=2609b.3298
-pkgrel='1'
+pkgver=2609b.3330
+pkgrel=1
 pkgdesc='Dolphin Extra, an unofficial GameCube and Wii emulator fork'
 _pkgdescappend=' - git version'
 arch=('x86_64' 'aarch64')
@@ -24,13 +24,37 @@ depends=(
 	'cubeb' 'libiconv' 'llvm' 'minizip-ng'
 )
 makedepends=(
-	'cmake' 'git' 'miniupnpc' 'ninja' 'python' 'qt6-svg' 'vulkan-headers'
+	'cmake' 'git' 'go' 'miniupnpc' 'ninja' 'python' 'qt6-svg' 'vulkan-headers'
 )
 checkdepends=('gtest')
 optdepends=('pulseaudio: PulseAudio backend')
 options=('!lto')
-source=("$pkgbase::git+$url.git")
-b2sums=('SKIP')
+source=(
+	"$pkgbase::git+$url.git"
+	"$pkgbase-cppipc::git+https://github.com/mutouyun/cpp-ipc.git"
+	"$pkgbase-cppoptparse::git+https://github.com/weisslj/cpp-optparse.git"
+	"$pkgbase-imgui::git+https://github.com/ocornut/imgui.git"
+	"$pkgbase-implot::git+https://github.com/epezent/implot.git"
+	"$pkgbase-rcheevos::git+https://github.com/RetroAchievements/rcheevos.git"
+	"$pkgbase-rclone::git+https://github.com/rclone/rclone.git"
+	"$pkgbase-spirvcross::git+https://github.com/KhronosGroup/SPIRV-Cross.git"
+	"$pkgbase-tinygltf::git+https://github.com/syoyo/tinygltf.git"
+	"$pkgbase-vh::git+https://github.com/KhronosGroup/Vulkan-Headers.git"
+	"$pkgbase-vma::git+https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git"
+	"$pkgbase-watcher::git+https://github.com/e-dant/watcher.git"
+)
+b2sums=('SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP'
+        'SKIP')
 
 _sourcedirectory="$pkgbase"
 
@@ -38,7 +62,28 @@ prepare() {
 	cd "$srcdir/$_sourcedirectory/"
 	if [ -d 'build/' ]; then rm -rf 'build/'; fi
 	mkdir 'build/'
-	git submodule update --init --recursive
+
+	# Provide submodules
+	declare -A _submodules=(
+		[cppipc]='cpp-ipc/cpp-ipc'
+		[cppoptparse]='cpp-optparse/cpp-optparse'
+		[imgui]='imgui/imgui'
+		[implot]='implot/implot'
+		[rcheevos]='rcheevos/rcheevos'
+		[rclone]='rclone/rclone'
+		[spirvcross]='spirv_cross/SPIRV-Cross'
+		[tinygltf]='tinygltf/tinygltf'
+		[vh]='Vulkan-Headers'
+		[vma]='VulkanMemoryAllocator'
+		[watcher]='watcher/watcher'
+	)
+
+	for _submod in "${!_submodules[@]}"; do
+		_path="Externals/${_submodules[$_submod]}"
+		git submodule init "$_path"
+		git config "submodule.$_path.url" "$srcdir/$pkgbase-$_submod/"
+		git -c protocol.file.allow=always submodule update "$_path"
+	done
 }
 
 pkgver() {

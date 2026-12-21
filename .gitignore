@@ -67,3 +67,6 @@ CMakeUserPresets.json
 # Ignore arch linux pkgs and rpms
 *.rpm
 *.pkg.tar*
+/Distribution/Linux/Arch/dolphin-extra-git*/
+/Distribution/Linux/Arch/src/
+/Distribution/Linux/Arch/pkg/
