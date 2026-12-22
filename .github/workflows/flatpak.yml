@@ -108,6 +108,32 @@ jobs:
           manifest.write_text(text)
           PY
 
+      - name: Build static librclone archive
+        env:
+          BUILD_ARCH: ${{ matrix.build_arch }}
+        run: |
+          set -euxo pipefail
+          case "$BUILD_ARCH" in
+            x86_64)
+              GO_ARCH=amd64
+              GO_SHA256=aac1b08a0fb0c4e0a7c1555beb7b59180b05dfc5a3d62e40e9de90cd42f88235
+              ;;
+            aarch64)
+              GO_ARCH=arm64
+              GO_SHA256=bd03b743eb6eb4193ea3c3fd3956546bf0e3ca5b7076c8226334afe6b75704cd
+              ;;
+          esac
+          curl -fsSLO "https://go.dev/dl/go1.26.0.linux-${GO_ARCH}.tar.gz"
+          echo "$GO_SHA256  go1.26.0.linux-${GO_ARCH}.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/go"
+          tar -xzf "go1.26.0.linux-${GO_ARCH}.tar.gz" -C "$RUNNER_TEMP/go"
+          git clone --depth 1 --branch v1.72.1 https://github.com/rclone/rclone.git "$RUNNER_TEMP/rclone"
+          mkdir -p Distribution/flatpak
+          cd "$RUNNER_TEMP/rclone"
+          CGO_ENABLED=1 "$RUNNER_TEMP/go/go/bin/go" build -trimpath \
+            -buildmode=c-archive -ldflags='-s' -o "$GITHUB_WORKSPACE/Distribution/flatpak/librclone.a" \
+            ./librclone
+
       - name: Build
         id: flatter
         uses: sharath-5br2r/flatter@main

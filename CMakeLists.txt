@@ -785,7 +785,14 @@ endif()
 
 # librclone (Core/HW/GCMemcard/RcloneUtils.h)
 option(USE_RCLONE "Enables librclone support for cloud save sync" ON)
-if(USE_RCLONE)
+set(DOLPHIN_PREBUILT_RCLONE "" CACHE FILEPATH "Prebuilt librclone archive")
+if(USE_RCLONE AND DOLPHIN_PREBUILT_RCLONE)
+  add_library(rclone_static STATIC IMPORTED GLOBAL)
+  set_target_properties(rclone_static PROPERTIES
+    IMPORTED_LOCATION "${DOLPHIN_PREBUILT_RCLONE}"
+  )
+  set(RCLONE_FOUND ON)
+elseif(USE_RCLONE)
   find_program(GO_EXECUTABLE go HINTS "$ENV{ProgramFiles}/Go/bin" "$ENV{HOME}/go/bin")
   set(RCLONE_SOURCE_DIR "${PROJECT_SOURCE_DIR}/Externals/rclone/rclone")
   if(GO_EXECUTABLE AND EXISTS "${RCLONE_SOURCE_DIR}/librclone/librclone.go")
