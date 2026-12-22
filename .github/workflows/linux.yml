@@ -47,7 +47,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build
-          key: cmake-linux-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'CMake/**/*.cmake', 'Source/**/*.cmake') }}
+          key: cmake-linux-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'CMake/**/*.cmake', 'Source/**/*.cmake', 'Externals/**/CMakeLists.txt', 'Externals/**/*.cmake') }}
           restore-keys: cmake-linux-${{ matrix.arch }}-
 
       - name: Get Date

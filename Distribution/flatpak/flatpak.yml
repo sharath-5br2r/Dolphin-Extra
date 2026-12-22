@@ -32,7 +32,7 @@ modules:
     buildsystem: simple
     build-commands:
       - install -d ${FLATPAK_DEST}/lib/go
-      - cp -a go/. ${FLATPAK_DEST}/lib/go/
+      - cp -a . ${FLATPAK_DEST}/lib/go/
       - ln -s ../lib/go/bin/go ${FLATPAK_DEST}/bin/go
     sources:
       - type: archive
