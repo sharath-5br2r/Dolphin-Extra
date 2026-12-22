@@ -3,6 +3,8 @@ branch: master
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.golang
 command: dolphin-emu-wrapper.sh
 rename-icon: dolphin-emu
 finish-args:
@@ -24,6 +26,18 @@ finish-args:
   # required for Gamescope on Steam Deck
   - --filesystem=xdg-run/gamescope-0:ro
 modules:
+  # Provide the rclone CLI used by cloud save synchronization. Go is supplied
+  # by the golang SDK extension for both this module and Dolphin's librclone.
+  - name: rclone
+    buildsystem: simple
+    build-commands:
+      - go build -trimpath -ldflags='-s -w' -o rclone .
+      - install -Dm755 rclone /app/bin/rclone
+    sources:
+      - type: git
+        url: https://github.com/rclone/rclone.git
+        tag: v1.72.1
+
   # needed for the bluetooth passthrough feature to work
   - name: libusb
     config-opts:
