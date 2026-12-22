@@ -11,5 +11,7 @@ int main(int argc, char** argv)
 {
   QApplication app{argc, argv};
   ::testing::InitGoogleTest(&argc, argv);
+  // Match UnitTestsMain: avoid fork()-based death tests hanging after other threads start.
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
   return RUN_ALL_TESTS();
 }

@@ -460,7 +460,7 @@ void HotkeyManager::LoadDefaults(const ControllerInterface& ciface)
   set_key_expression(HK_VOLUME_UP, "UP");
   set_key_expression(HK_COLLAPSE_CHAT, "LEFT");
   set_key_expression(HK_EXPAND_CHAT, "RIGHT");
-  set_key_expression(HK_STOP, "ESCAPE");
+  // Escape opens the pause / Big Picture menu; leave Stop unbound so it does not share Escape.
   set_key_expression(HK_OPEN_PAUSE_MENU, "ESCAPE");
   set_key_expression(HK_FULLSCREEN, hotkey_string({"Alt", "RETURN"}));
 #else
@@ -468,7 +468,7 @@ void HotkeyManager::LoadDefaults(const ControllerInterface& ciface)
   set_key_expression(HK_VOLUME_UP, "Up");
   set_key_expression(HK_COLLAPSE_CHAT, "Left");
   set_key_expression(HK_EXPAND_CHAT, "Right");
-  set_key_expression(HK_STOP, "Escape");
+  // Escape opens the pause / Big Picture menu; leave Stop unbound so it does not share Escape.
   set_key_expression(HK_OPEN_PAUSE_MENU, "Escape");
   set_key_expression(HK_FULLSCREEN, hotkey_string({"Alt", "Return"}));
 #endif
