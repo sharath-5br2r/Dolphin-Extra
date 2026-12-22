@@ -7,6 +7,7 @@ dolphin_fetchcontent_declare(
 )
 
 set(LIBMGBA_ONLY ON)
+set(SKIP_LIBRARY OFF)
 set(USE_LZMA ON)
 
 FetchContent_MakeAvailable(mgba)
