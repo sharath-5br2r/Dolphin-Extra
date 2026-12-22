@@ -3,8 +3,6 @@ branch: master
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
-sdk-extensions:
-  - org.freedesktop.Sdk.Extension.golang
 command: dolphin-emu-wrapper.sh
 rename-icon: dolphin-emu
 finish-args:
@@ -25,9 +23,30 @@ finish-args:
   - --talk-name=org.freedesktop.ScreenSaver
   # required for Gamescope on Steam Deck
   - --filesystem=xdg-run/gamescope-0:ro
+cleanup:
+  - /lib/go
+  - /bin/go
 modules:
-  # Provide the rclone CLI used by cloud save synchronization. Go is supplied
-  # by the golang SDK extension for both this module and Dolphin's librclone.
+  # Go is required to build librclone and the rclone CLI.
+  - name: go
+    buildsystem: simple
+    build-commands:
+      - install -d ${FLATPAK_DEST}/lib/go
+      - cp -a go/. ${FLATPAK_DEST}/lib/go/
+      - ln -s ../lib/go/bin/go ${FLATPAK_DEST}/bin/go
+    sources:
+      - type: archive
+        only-arches:
+          - x86_64
+        url: https://go.dev/dl/go1.26.0.linux-amd64.tar.gz
+        sha256: aac1b08a0fb0c4e0a7c1555beb7b59180b05dfc5a3d62e40e9de90cd42f88235
+      - type: archive
+        only-arches:
+          - aarch64
+        url: https://go.dev/dl/go1.26.0.linux-arm64.tar.gz
+        sha256: bd03b743eb6eb4193ea3c3fd3956546bf0e3ca5b7076c8226334afe6b75704cd
+
+  # Provide the rclone CLI used by cloud save synchronization.
   - name: rclone
     buildsystem: simple
     build-commands:
