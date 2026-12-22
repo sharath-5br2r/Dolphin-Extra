@@ -1,18 +1,20 @@
 # Dolphin Extra
 
-Dolphin Extra is a community-maintained fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the GameCube and Wii emulator. It brings together downstream work from several Dolphin forks and carries the changes maintained in this repository.
+Dolphin Extra is a community-maintained fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the GameCube, Triforce and Wii emulator. It brings together downstream work from several Dolphin forks and carries the changes maintained in this repository.
 
 ## Features
 
 - Game library forwarding to the Wii Menu, with support for common disc image formats.
 - Cloud save synchronization.
-- Android builds with Wii Menu forwarding and Cloud Sync support.
-- Desktop builds for Linux, macOS, and Windows.
-- Optional Android package identity spoofing as Game for Peace (`com.tencent.tmgp.pubgmhd`) for performance.
+- Android builds with Custom Storage, Wii Menu forwarding and Cloud Sync support.
+- Desktop builds for Linux (AppImage, Flatpak) and Windows.
+- Game Specific Hacks like PrimeHack and Project Rio are also supported.
 
 ## Releases
 
-Find current builds on the [Dolphin Extra releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases). Builds are produced when this fork merges upstream changes. This repository follows upstream pull requests using virtual tags. Android builds are also listed in the [project catalog](https://sharath-5br2r.github.io/apps), which includes Obtainium setup information.
+Find current builds on the [Dolphin Extra releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases). Builds are produced when this fork merges upstream changes. This repository follows upstream pull requests using virtual tags. Builds are also listed in the [project catalog](https://sharath-5br2r.github.io/apps), which includes Obtainium setup information.
+
+This project is a rolling release and follows the reference tag with upstream Dolphin.
 
 ## Building
 
