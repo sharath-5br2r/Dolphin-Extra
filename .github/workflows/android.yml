@@ -48,6 +48,10 @@ jobs:
       - name: Install NDK
         run: sdkmanager "ndk;30.0.15729638"
 
+      - name: Run Android unit tests
+        working-directory: Source/Android
+        run: ./gradlew :app:testReleaseUnitTest --no-daemon
+
       - name: Cache CMake build output
         uses: actions/cache@v6
         with:

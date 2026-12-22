@@ -136,9 +136,14 @@ jobs:
             -DLIB_INSTALL_DIR="install/usr/lib" \
             -DPKGCONFIG_INSTALL_DIR="install/usr/lib/pkgconfig" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DENABLE_NOGUI=OFF
+            -DENABLE_NOGUI=OFF \
+            -DENABLE_TESTS=ON
           ninja
           ninja install
+
+      - name: Run unit tests
+        run: ninja unittests
+        working-directory: build
 
       - name: Package Linux Dolphin (AppImage + tar.gz)
         run: |

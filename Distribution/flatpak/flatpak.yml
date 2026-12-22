@@ -165,8 +165,11 @@ modules:
       - -DMZ_PPMD=OFF
       - -DENABLE_AUTOUPDATE=OFF
       - -DENABLE_QT_UPDATER=OFF
+      - -DENABLE_TESTS=ON
       - -DDISTRIBUTOR=Dolphin Emulator Project
       - -DCPACK_PACKAGE_CONTACT=Dolphin Emulator Project
+    build-commands:
+      - ninja unittests
     cleanup:
       - /share/man
     sources:
