@@ -43,6 +43,8 @@ jobs:
 
   flatpak:
     uses: ./.github/workflows/flatpak.yml
+    with:
+      version: ${{ inputs.version }}
     secrets: inherit
 
 #  macos:

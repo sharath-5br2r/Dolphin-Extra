@@ -119,7 +119,12 @@ android {
         ndk {
             // We only officially support arm64-v8a and x86_64.
             // If you want to try building other ABIs anyway, you need -DENABLE_GENERIC=ON.
-            abiFilters += listOf("arm64-v8a", "x86_64") //, "armeabi-v7a", "x86"
+            val requestedAbi = providers.gradleProperty("dolphin.android.abi").orNull
+            if (requestedAbi != null) {
+                abiFilters += requestedAbi
+            } else {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
 
         externalNativeBuild {
@@ -132,6 +137,11 @@ android {
                     "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
                     // , "-DENABLE_GENERIC=ON"
                 )
+
+                if (providers.gradleProperty("dolphin.android.x86_64v3").orNull == "true") {
+                    cFlags += "-march=x86-64-v3"
+                    cppFlags += "-march=x86-64-v3"
+                }
 
                 // Uncomment the line below if you don't want to build the C++ unit tests
                 //targets("main", "hook_impl", "main_hook", "gsl_alloc_hook", "file_redirect_hook")

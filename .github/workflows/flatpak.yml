@@ -2,6 +2,11 @@ name: Flatter
 
 on:
   workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -120,9 +125,10 @@ jobs:
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
           ARCH: ${{ matrix.arch }}
           BUILD_ARCH: ${{ matrix.build_arch }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euxo pipefail
-          BUNDLE="org.DolphinEmu.dolphin-emu-${ARCH}.flatpak"
+          BUNDLE="dolphin-extra-linux-v${VERSION}-${ARCH}.flatpak"
           BUNDLE_ARGS=(--arch="$BUILD_ARCH")
           if [ -n "$GPG_FINGERPRINT" ]; then
             BUNDLE_ARGS+=(--gpg-sign="$GPG_FINGERPRINT")
@@ -133,7 +139,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: flatpak-${{ matrix.arch }}-build
-          path: org.DolphinEmu.dolphin-emu-${{ matrix.arch }}.flatpak
+          path: dolphin-extra-linux-v${{ inputs.version }}-${{ matrix.arch }}.flatpak
           retention-days: 1
           if-no-files-found: error
 

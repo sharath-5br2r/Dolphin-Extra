@@ -13,6 +13,17 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            variant: arm64-v8a
+          - abi: x86_64
+            variant: x86_64
+          - abi: x86_64
+            variant: x86_64-v3
+            x86_64v3: true
     env:
       CMAKE_C_COMPILER_LAUNCHER: "ccache"
       CMAKE_CXX_COMPILER_LAUNCHER: "ccache"
@@ -62,13 +73,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '>=1.24'
+          go-version: '>=1.26'
           check-latest: true
 
       - name: Decode release keystore
         run: echo "${{ secrets.KEYSTORE_P12_BASE64 }}" | base64 -d > "$RUNNER_TEMP/dolphincs-release.p12"
 
-      - name: Build release APK
+      - name: Build release APK (${{ matrix.variant }})
         working-directory: Source/Android
         run: |
           VERSION="${{ inputs.version }}"
@@ -76,6 +87,8 @@ jobs:
 
           ./gradlew :app:assembleRelease --no-daemon \
             -Pdolphin.releaseUpdate=true \
+            -Pdolphin.android.abi=${{ matrix.abi }} \
+            -Pdolphin.android.x86_64v3=${{ matrix.x86_64v3 || false }} \
             -Pkeystore="$RUNNER_TEMP/dolphincs-release.p12" \
             -Pstorepass="${{ secrets.KEYSTORE_PASSWORD }}" \
             -Pkeyalias="${{ vars.KEYSTORE_ALIAS }}" \
@@ -86,7 +99,7 @@ jobs:
           FOUND_APK=$(find app/build/outputs/apk -type f -name "*.apk" ! -name "*unaligned*" | head -n 1)
 
           if [ -n "$FOUND_APK" ]; then
-            mv "$FOUND_APK" "../../artifact/dolphin-extra-android-${VERSION}-all.apk"
+            mv "$FOUND_APK" "../../artifact/dolphin-extra-android-${VERSION}-${{ matrix.variant }}.apk"
           else
             echo "Failed to locate APK!"
             exit 1
