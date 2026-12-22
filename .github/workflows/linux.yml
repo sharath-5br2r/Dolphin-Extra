@@ -46,7 +46,10 @@ jobs:
       - name: Cache CMake build output
         uses: actions/cache@v6
         with:
-          path: build
+          path: |
+            build
+            !build/Externals/**
+            !build/_deps/**
           key: cmake-linux-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'CMake/**/*.cmake', 'Source/**/*.cmake', 'Externals/**/CMakeLists.txt', 'Externals/**/*.cmake') }}
           restore-keys: cmake-linux-${{ matrix.arch }}-
 
