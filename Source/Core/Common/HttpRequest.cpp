@@ -195,7 +195,7 @@ int HttpRequest::Impl::CurlProgressCallback(Impl* impl, curl_off_t dltotal, curl
     return 1;
   // A non-zero return aborts the transfer, as does a caller callback returning false.
   return impl->m_callback && !impl->m_callback(static_cast<s64>(dltotal), static_cast<s64>(dlnow),
-                                               static_cast<s64>(ultotal), static_cast<s64>(ulnow));
+                                                static_cast<s64>(ultotal), static_cast<s64>(ulnow));
 }
 
 HttpRequest::Impl::Impl(std::chrono::milliseconds timeout_ms, ProgressCallback callback)
@@ -209,13 +209,11 @@ HttpRequest::Impl::Impl(std::chrono::milliseconds timeout_ms, ProgressCallback c
 
   ConfigureCAPath(m_curl.get());
 
-  curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, m_callback == nullptr);
-
-  if (m_callback)
-  {
-    curl_easy_setopt(m_curl.get(), CURLOPT_PROGRESSDATA, this);
-    curl_easy_setopt(m_curl.get(), CURLOPT_XFERINFOFUNCTION, CurlProgressCallback);
-  }
+  // Keep progress reporting enabled even without a user callback so Cancel() can
+  // interrupt an active transfer.
+  curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, false);
+  curl_easy_setopt(m_curl.get(), CURLOPT_PROGRESSDATA, this);
+  curl_easy_setopt(m_curl.get(), CURLOPT_XFERINFOFUNCTION, CurlProgressCallback);
 
   // Set up error buffer
   m_error_string.resize(CURL_ERROR_SIZE);
@@ -279,12 +277,10 @@ void HttpRequest::Impl::SetProgressCallback(ProgressCallback callback)
     m_callback = std::move(callback);
     if (m_curl)
     {
-        curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, m_callback == nullptr);
-        if (m_callback)
-        {
-            curl_easy_setopt(m_curl.get(), CURLOPT_PROGRESSDATA, this);
-            curl_easy_setopt(m_curl.get(), CURLOPT_XFERINFOFUNCTION, CurlProgressCallback);
-        }
+        // Cancellation is handled by CurlProgressCallback even without a user callback.
+        curl_easy_setopt(m_curl.get(), CURLOPT_NOPROGRESS, false);
+        curl_easy_setopt(m_curl.get(), CURLOPT_PROGRESSDATA, this);
+        curl_easy_setopt(m_curl.get(), CURLOPT_XFERINFOFUNCTION, CurlProgressCallback);
     }
 }
 
