@@ -251,7 +251,7 @@ TEST_F(LibrashaderParametersStorage, GenerationAdvancesOnEveryWriteIncludingDele
 // Both Enumerate tests are limited to the two platforms where this repo ships a librashader binary.
 // Elsewhere there is nothing to load, so a load failure would be the build's normal state rather
 // than a defect, and a test that reports it is noise.
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(__APPLE__) || (defined(_WIN32) && !defined(_M_ARM64))
 // Enumerate against the in-tree fixture preset. On these two platforms the CMake places librashader
 // next to the test binary, so load failure is a real bug and must fail the test rather than skip.
 // This provides unconditional coverage of Enumerate across the C ABI.

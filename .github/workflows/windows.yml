@@ -52,6 +52,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Cache CMake build output
+        uses: actions/cache@v6
+        with:
+          path: build/release/${{ matrix.preset }}
+          key: cmake-windows-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'CMakePresets.json', 'CMake/**/*.cmake', 'Source/**/*.cmake') }}
+          restore-keys: cmake-windows-${{ matrix.arch }}-
+
       - name: Install Dependencies
         run: choco install pkgconfiglite curl ninja nasm nsis -y
 
