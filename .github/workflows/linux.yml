@@ -118,7 +118,7 @@ jobs:
       - name: Build Dolphin
         run: |
           mkdir -p "$HOME/.ccache"
-          mkdir build
+          mkdir -p build
           cd build
           cmake .. -GNinja \
             -DCMAKE_C_COMPILER=clang-23 \
