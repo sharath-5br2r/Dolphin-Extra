@@ -754,9 +754,9 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
   Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
 
 #ifdef _WIN32
-  constexpr int (*get_errno)() = &WSAGetLastError;
+  const auto get_errno = []() { return WSAGetLastError(); };
 #else
-  constexpr int (*get_errno)() = []() { return errno; };
+  const auto get_errno = []() { return errno; };
 #endif
 
   switch (connecting_state)

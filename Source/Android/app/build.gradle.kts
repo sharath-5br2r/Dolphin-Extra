@@ -1,9 +1,13 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.androidx.baselineprofile)
 }
+
 
 @Suppress("UnstableApiUsage")
 android {
@@ -15,6 +19,7 @@ android {
         viewBinding = true
         buildConfig = true
         resValues = true
+        prefab = true
     }
 
     compileOptions {
@@ -36,16 +41,22 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.dolphinemu.dolphinemu"
         minSdk = 24
         targetSdk = 37
 
         versionCode = getBuildVersionCode()
-
         versionName = getGitVersion()
+
+        applicationId = "org.dolphinemu.dolphinemu"
+        resValue("string", "app_name_suffixed", "Dolphin Extra")
 
         buildConfigField("String", "GIT_HASH", "\"${getGitHash()}\"")
         buildConfigField("String", "BRANCH", "\"${getBranch()}\"")
+        buildConfigField(
+            "String",
+            "UPDATE_API",
+            "\"https://api.github.com/repos/sharath-5br2r/Dolphin-Extra\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -56,7 +67,9 @@ android {
                 storeFile = file(project.property("keystore")!!)
                 storePassword = project.property("storepass").toString()
                 keyAlias = project.property("keyalias").toString()
-                keyPassword = project.property("keypass").toString()
+                keyPassword = (project.findProperty("keypass")?.toString()?.takeIf { it.isNotBlank() }
+                    ?: project.property("storepass").toString())
+                storeType = "PKCS12"
             }
         }
     }
@@ -69,7 +82,12 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
 
-            resValue("string", "app_name_suffixed", "Dolphin Emulator")
+            resValue("string", "app_name_suffixed", "Dolphin Extra")
+            buildConfigField(
+                "boolean",
+                "CAN_SELF_UPDATE",
+                (project.findProperty("dolphin.releaseUpdate") == "true").toString()
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -79,9 +97,10 @@ android {
         }
 
         // Signed by debug key disallowing distribution on Play Store.
-        // Attaches "debug" suffix to version and package name, allowing installation alongside the release build.
+        // Attaches "debug" suffix to version name, allowing side-by-side installation.
         debug {
-            resValue("string", "app_name_suffixed", "Dolphin Debug")
+            resValue("string", "app_name_suffixed", "Dolphin Extra Debug")
+            buildConfigField("boolean", "CAN_SELF_UPDATE", "false")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isJniDebuggable = true
@@ -108,7 +127,9 @@ android {
                 arguments(
                     "-DANDROID_STL=c++_static",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo"
+                    "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                    "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+                    "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
                     // , "-DENABLE_GENERIC=ON"
                 )
 
@@ -138,6 +159,8 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.preference.ktx)
     implementation(libs.androidx.profileinstaller)
+
+    implementation(libs.androidx.lifecycle.process)
 
     // Kotlin extensions for lifecycle components
     implementation(libs.androidx.lifecycle.livedata.ktx)
@@ -172,10 +195,36 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
 
     implementation(libs.accompanist)
+
+    // JVM unit tests (Source/Android/app/src/test)
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
 }
 
 fun getGitVersion(): String {
     try {
+        val tagPattern = Regex("^\\d{4}[a-z]?$")
+        val latestTag = ProcessBuilder("git", "tag", "--list", "[0-9][0-9][0-9][0-9]*", "--sort=-v:refname")
+            .directory(project.rootDir)
+            .redirectOutput(ProcessBuilder.Redirect.PIPE)
+            .redirectError(ProcessBuilder.Redirect.PIPE)
+            .start().inputStream.bufferedReader().use { it.readText() }
+            .lineSequence()
+            .map { it.trim() }
+            .firstOrNull { tagPattern.matches(it) }
+            .orEmpty()
+        if (latestTag.isNotEmpty()) {
+            val count = ProcessBuilder("git", "rev-list", "--count", "$latestTag..HEAD")
+                .directory(project.rootDir)
+                .redirectOutput(ProcessBuilder.Redirect.PIPE)
+                .redirectError(ProcessBuilder.Redirect.PIPE)
+                .start().inputStream.bufferedReader().use { it.readText() }
+                .trim()
+            if (count.isNotEmpty()) {
+                return "$latestTag-$count"
+            }
+        }
         return ProcessBuilder("git", "describe", "--always", "--long")
             .directory(project.rootDir)
             .redirectOutput(ProcessBuilder.Redirect.PIPE)

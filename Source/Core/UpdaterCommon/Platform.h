@@ -3,17 +3,9 @@
 
 #pragma once
 
-#include <map>
-#include <optional>
-#include <sstream>
-
-#include "Common/CommonTypes.h"
-#include "Common/StringUtil.h"
-
-#include "UpdaterCommon/UpdaterCommon.h"
+#include <string>
 
 namespace Platform
 {
-bool VersionCheck(const std::vector<TodoList::UpdateOp>& to_update,
-                  const std::string& install_base_path, const std::string& temp_dir);
+bool VersionCheck(const std::string& staged_root, const std::string& install_base_path);
 }  // namespace Platform
