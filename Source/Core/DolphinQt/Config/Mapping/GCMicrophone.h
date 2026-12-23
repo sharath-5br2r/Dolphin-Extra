@@ -5,11 +5,6 @@
 
 #include "DolphinQt/Config/Mapping/MappingWidget.h"
 
-class QCheckBox;
-class QFormLayout;
-class QGroupBox;
-class QHBoxLayout;
-class QLabel;
 class QVBoxLayout;
 
 class GCMicrophone final : public MappingWidget

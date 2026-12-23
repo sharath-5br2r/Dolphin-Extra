@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include <QDialog>
 #include <QString>
 
@@ -14,12 +16,14 @@ class EmulatedController;
 class InputConfig;
 class MappingButton;
 
+namespace Ui
+{
+class MappingWindow;
+}
+
 class QComboBox;
 class QDialogButtonBox;
 class QEvent;
-class QHBoxLayout;
-class QGroupBox;
-class QVBoxLayout;
 class QPushButton;
 class QTabWidget;
 class QToolButton;
@@ -37,12 +41,15 @@ public:
     MAPPING_GC_GBA,
     MAPPING_GC_KEYBOARD,
     MAPPING_GCPAD,
+    MAPPING_GCPAD_METROID,
     MAPPING_GC_STEERINGWHEEL,
     MAPPING_GC_MICROPHONE,
     // Wii
     MAPPING_WIIMOTE_EMU,
+    MAPPING_WIIMOTE_METROID,
     // Hotkeys
     MAPPING_HOTKEYS,
+    MAPPING_BIG_PICTURE,
     // Freelook
     MAPPING_FREELOOK,
     // Triforce
@@ -50,6 +57,7 @@ public:
   };
 
   explicit MappingWindow(QWidget* parent, Type type, int port_num);
+  ~MappingWindow() override;
 
   int GetPort() const;
   ControllerEmu::EmulatedController* GetController() const;
@@ -62,7 +70,10 @@ public:
 signals:
   // Emitted when config has changed so widgets can update to reflect the change.
   void ConfigChanged();
-  // Emitted at INDICATOR_UPDATE_FREQ Hz for real-time indicators to be updated.
+  void ProfileSaved();
+  void ProfileLoaded();
+
+  // Emitted at 30hz for real-time indicators to be updated.
   void Update();
   void Save();
 
@@ -72,13 +83,11 @@ signals:
 
 private:
   void SetMappingType(Type type);
-  void CreateDevicesLayout();
-  void CreateProfilesLayout();
-  void CreateResetLayout();
-  void CreateMainLayout();
+  void CreateWidgets();
   void ConnectWidgets();
 
   QWidget* AddWidget(const QString& name, QWidget* widget);
+  std::pair<QWidget*, int> AddWidgetGetIndex(const QString& name, QWidget* widget);
 
   void RefreshDevices();
 
@@ -94,27 +103,22 @@ private:
   void UpdateDeviceList();
 
   void OnDefaultFieldsPressed();
+  void OnDefaultFieldsPrimeHackPressed();
   void OnClearFieldsPressed();
   void OnSelectDevice(int index);
 
   ControllerEmu::EmulatedController* m_controller = nullptr;
 
-  // Main
-  QVBoxLayout* m_main_layout;
-  QHBoxLayout* m_config_layout;
+  std::unique_ptr<Ui::MappingWindow> m_ui;
   QDialogButtonBox* m_button_box;
 
   // Devices
-  QGroupBox* m_devices_box;
-  QHBoxLayout* m_devices_layout;
   QComboBox* m_devices_combo;
   QAction* m_other_device_mappings;
   QAction* m_wait_for_alternate_mappings;
   QAction* m_iterative_mapping;
 
   // Profiles
-  QGroupBox* m_profiles_box;
-  QHBoxLayout* m_profiles_layout;
   QComboBox* m_profiles_combo;
   QPushButton* m_profiles_load;
   QPushButton* m_profiles_save;
@@ -123,16 +127,16 @@ private:
   QAction* m_profiles_open_folder;
 
   // Reset
-  QGroupBox* m_reset_box;
-  QHBoxLayout* m_reset_layout;
   QPushButton* m_reset_default;
   QPushButton* m_reset_clear;
 
   QTabWidget* m_tab_widget;
   QWidget* m_extension_motion_input_tab;
   QWidget* m_extension_motion_simulation_tab;
+  QWidget* m_primehack_tab;
   const QString EXTENSION_MOTION_INPUT_TAB_NAME = tr("Extension Motion Input");
   const QString EXTENSION_MOTION_SIMULATION_TAB_NAME = tr("Extension Motion Simulation");
+  const QString PRIMEHACK_TAB_NAME = tr("PrimeHack");
 
   Type m_mapping_type;
   const int m_port;

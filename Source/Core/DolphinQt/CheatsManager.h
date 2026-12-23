@@ -16,8 +16,14 @@
 #include "DolphinQt/GameList/GameListModel.h"
 #include "VideoCommon/VideoEvents.h"
 
+namespace Ui
+{
+class CheatsManager;
+}
+
 class ARCodeWidget;
 class GeckoCodeWidget;
+class PrimeCheatsWidget;
 class CheatSearchFactoryWidget;
 class QDialogButtonBox;
 class QHideEvent;
@@ -68,11 +74,13 @@ private:
 
   Core::System& m_system;
 
+  std::unique_ptr<Ui::CheatsManager> m_ui;
   QDialogButtonBox* m_button_box;
   PartiallyClosableTabWidget* m_tab_widget = nullptr;
 
   ARCodeWidget* m_ar_code = nullptr;
   GeckoCodeWidget* m_gecko_code = nullptr;
+  PrimeCheatsWidget* m_primehack_cheats = nullptr;
   CheatSearchFactoryWidget* m_cheat_search_new = nullptr;
 
   Common::EventHook m_VI_end_field_event;

@@ -42,6 +42,10 @@
 #include "Core/Core.h"
 #include "Core/DolphinAnalytics.h"
 #include "Core/HW/DVD/DVDInterface.h"
+#include <picojson.h>
+
+#include "Common/IniFile.h"
+#include "Core/HW/GCMemcard/RcloneUtils.h"
 #include "Core/HW/ProcessorInterface.h"
 #include "Core/HW/Wiimote.h"
 #include "Core/HW/WiimoteReal/WiimoteReal.h"
@@ -50,6 +54,7 @@
 #include "Core/PowerPC/PowerPC.h"
 #include "Core/State.h"
 #include "Core/System.h"
+#include "Core/WiiForwarder.h"
 #include "jni/NetPlay/NetPlayUICallbacks.h"
 
 #include "DiscIO/Blob.h"
@@ -598,6 +603,13 @@ static void Run(JNIEnv* env, std::unique_ptr<BootParameters>&& boot, bool riivol
   s_game_metadata_is_valid = false;
   Core::Shutdown(Core::System::GetInstance());
 
+  const std::string forwarder_boot_path = WiiForwarder::ConsumePendingForwarderBoot();
+  if (!forwarder_boot_path.empty())
+  {
+    Run(env, BootParameters::GenerateFromFile(forwarder_boot_path), false);
+    return;
+  }
+
   env->CallStaticVoidMethod(IDCache::GetNativeLibraryClass(),
                             IDCache::GetFinishEmulationActivity());
 }
@@ -647,6 +659,11 @@ JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_RunNetPlay(
 JNIEXPORT void JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_RunSystemMenu(JNIEnv* env,
                                                                                   jclass)
 {
+  if (!WiiForwarder::RepairChannels())
+  {
+    __android_log_print(ANDROID_LOG_WARN, DOLPHIN_TAG,
+                        "WiiForwarder::RepairChannels failed before booting Wii Menu");
+  }
   Run(env, std::make_unique<BootParameters>(BootParameters::NANDTitle{Titles::SYSTEM_MENU}), false);
 }
 
@@ -798,5 +815,139 @@ Java_org_dolphinemu_dolphinemu_NativeLibrary_GetCurrentTitleDescriptionUnchecked
     description = SConfig::GetInstance().GetTitleDescription();
 
   return ToJString(env, description);
+}
+
+JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_TestRcloneRemote(
+    JNIEnv* env, jclass, jstring jRemote)
+{
+  const std::string remote = GetJString(env, jRemote);
+  std::string err;
+  if (Memcard::TestRcloneRemote(remote, &err))
+    return ToJString(env, "");
+  return ToJString(env, err.empty() ? "Connection failed." : err);
+}
+
+JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_ReconnectRcloneRemote(
+    JNIEnv* env, jclass, jstring jRemote)
+{
+  const std::string remote = GetJString(env, jRemote);
+  std::string err;
+  if (Memcard::ReconnectRcloneRemote(remote, &err))
+    return ToJString(env, "");
+  return ToJString(env, err.empty() ? "Authorization failed." : err);
+}
+
+JNIEXPORT jstring JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_GetRcloneRemoteConfig(
+    JNIEnv* env, jclass, jstring jRemote)
+{
+  const std::string remote = GetJString(env, jRemote);
+  const std::string conf_path = Memcard::GetRcloneConfigPath();
+  Common::IniFile ini;
+  if (!File::Exists(conf_path) || !ini.Load(conf_path) || !ini.Exists(remote))
+    return ToJString(env, "");
+
+  auto* sec = ini.GetOrCreateSection(remote);
+  std::string type;
+  sec->Get("type", &type);
+
+  picojson::object opts;
+  for (const auto& [k, v] : sec->GetValues())
+  {
+    if (k != "type")
+      opts[k] = picojson::value(v);
+  }
+
+  picojson::object out;
+  out["type"] = picojson::value(type);
+  out["options"] = picojson::value(opts);
+  return ToJString(env, picojson::value(out).serialize());
+}
+
+JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_SaveRcloneRemoteConfig(
+    JNIEnv* env, jclass, jstring jOldName, jstring jNewName, jstring jType, jstring jOptionsJson)
+{
+  const std::string old_name = GetJString(env, jOldName);
+  const std::string new_name = GetJString(env, jNewName);
+  const std::string new_type = GetJString(env, jType);
+  const std::string options_json = GetJString(env, jOptionsJson);
+  if (new_name.empty() || new_type.empty())
+    return JNI_FALSE;
+
+  picojson::value opts_val;
+  if (!picojson::parse(opts_val, options_json).empty() || !opts_val.is<picojson::object>())
+    return JNI_FALSE;
+
+  const std::string conf_path = Memcard::GetRcloneConfigPath();
+  Common::IniFile ini;
+  if (File::Exists(conf_path))
+    ini.Load(conf_path);
+
+  std::string old_type;
+  if (!old_name.empty() && ini.Exists(old_name))
+    ini.GetOrCreateSection(old_name)->Get("type", &old_type);
+
+  if (!old_name.empty() && old_name != new_name)
+  {
+    ini.DeleteSection(old_name);
+    picojson::object del_in;
+    del_in["name"] = picojson::value(old_name);
+    Memcard::RcloneRPC("config/delete", picojson::value(del_in).serialize());
+  }
+  else
+  {
+    ini.DeleteSection(new_name);
+  }
+
+  auto* sec = ini.GetOrCreateSection(new_name);
+  sec->Set("type", new_type);
+
+  picojson::object params;
+  for (const auto& [k, v] : opts_val.get<picojson::object>())
+  {
+    if (!k.empty() && k != "type" && v.is<std::string>())
+    {
+      sec->Set(k, v.get<std::string>());
+      params[k] = v;
+    }
+  }
+
+  File::CreateFullPath(conf_path);
+  if (!ini.Save(conf_path))
+    return JNI_FALSE;
+
+  picojson::object rpc_in;
+  rpc_in["name"] = picojson::value(new_name);
+  rpc_in["parameters"] = picojson::value(params);
+  if (old_name != new_name || old_type != new_type)
+  {
+    rpc_in["type"] = picojson::value(new_type);
+    Memcard::RcloneRPC("config/create", picojson::value(rpc_in).serialize());
+  }
+  else
+  {
+    Memcard::RcloneRPC("config/update", picojson::value(rpc_in).serialize());
+  }
+  return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_NativeLibrary_DeleteRcloneRemote(
+    JNIEnv* env, jclass, jstring jRemote)
+{
+  const std::string remote = GetJString(env, jRemote);
+  if (remote.empty())
+    return JNI_FALSE;
+
+  const std::string conf_path = Memcard::GetRcloneConfigPath();
+  Common::IniFile ini;
+  if (File::Exists(conf_path) && ini.Load(conf_path))
+  {
+    ini.DeleteSection(remote);
+    ini.Save(conf_path);
+  }
+
+  picojson::object del_in;
+  del_in["name"] = picojson::value(remote);
+  Memcard::RcloneRPC("config/delete", picojson::value(del_in).serialize());
+  return JNI_TRUE;
 }
 }

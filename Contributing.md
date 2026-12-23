@@ -1,3 +1,4 @@
+# Warning: THIS IS A FORK AND THE RULES DOESNT NEED TO BE STRICTLY OBEYED
 # <a name="main-section-overview"></a>Dolphin Coding Style & Legal Requirements
 
 - [Legal](#legal)
@@ -25,9 +26,9 @@ Also, this probably goes without saying, but piracy is strictly forbidden both o
 
 ## <a name="genai"></a>Generative AI
 
-We accept contributions from humans, not from AI agents. We expect you to understand and take responsibility for code submitted in your name. If a non-trivial part of your contribution is generated using AI, you need to disclose which parts are generated.
+This is a fork, where AI plays a major role. We expect you to understand and take responsibility for code submitted in your name. If a non-trivial part of your contribution is generated using AI, you need to disclose which parts are generated.
 
-Because large language models are trained on massive amounts of data gathered from the internet, we have to assume that they contain leaked Nintendo information. Therefore, you're not allowed to use LLMs to make changes related to the behavior of the emulated console or to use LLMs to obtain information related to the console.
+Because large language models are trained on massive amounts of data gathered from the internet, we have to assume that they contain leaked Nintendo information. Therefore, you're not allowed to use LLMs to make changes related to the behavior of the core of the emulated console. Small changes are allowed and chnages are allowed to do auxillary tweak rather than console fixes, and also resolution of merge conflicts .  or to use LLMs to obtain information related to the console.
 
 ## <a name="code-licensing"></a>Code licensing
 
