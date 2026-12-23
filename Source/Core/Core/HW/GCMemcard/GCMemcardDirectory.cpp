@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -29,9 +31,9 @@
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Config/SessionSettings.h"
-#include "Core/ConfigManager.h"
 #include "Core/Core.h"
 #include "Core/HW/EXI/EXI_DeviceIPL.h"
+#include "Core/HW/GCMemcard/CloudSync.h"
 #include "Core/HW/GCMemcard/GCMemcard.h"
 #include "Core/HW/GCMemcard/GCMemcardUtils.h"
 #include "Core/HW/Sram.h"
@@ -183,6 +185,9 @@ GCMemcardDirectory::GCMemcardDirectory(std::string directory, ExpansionInterface
       m_hdr(header_data), m_bat1(header_data.m_size_mb), m_saves(0),
       m_save_directory(std::move(directory)), m_exiting(false)
 {
+  // Pull any newer saves from cloud before loading files from disk.
+  Memcard::PullSaveFromCloud(m_game_id, m_save_directory);
+
   // Use existing header data if available
   {
     File::IOFile((m_save_directory + MC_HDR), "rb").ReadBytes(&m_hdr, Memcard::BLOCK_SIZE);
@@ -627,6 +632,8 @@ void GCMemcardDirectory::FlushToFile()
 {
   std::unique_lock l(m_write_mutex);
   Memcard::DEntry invalid;
+  // A save file was written or deleted: memory card sync uploads the change.
+  bool changed = false;
   for (Memcard::GCIFile& save : m_saves)
   {
     if (save.m_dirty)
@@ -669,9 +676,13 @@ void GCMemcardDirectory::FlushToFile()
           for (const Memcard::GCMBlock& block : save.m_save_data)
             gci.WriteBytes(block.m_block.data(), Memcard::BLOCK_SIZE);
 
+          changed = true;
           if (gci.IsGood())
           {
             Core::DisplayMessage("Wrote save contents to GCI Folder", 4000);
+
+            // Push updated .gci to cloud in the background.
+            Memcard::PushSaveToCloud(m_game_id, save.m_filename);
           }
           else
           {
@@ -696,6 +707,7 @@ void GCMemcardDirectory::FlushToFile()
         if (File::Exists(deleted_name))
           File::Delete(deleted_name);
         File::Rename(old_name, deleted_name);
+        changed = true;
         save.m_filename.clear();
         save.m_save_data.clear();
         save.m_used_blocks.clear();
