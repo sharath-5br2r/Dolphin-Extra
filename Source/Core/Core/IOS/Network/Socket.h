@@ -4,9 +4,12 @@
 #pragma once
 
 #ifdef _WIN32
-#include <iphlpapi.h>
+// windows.h must come first so that dependent headers (iphlpapi, winsock2) can
+// find the base Windows type definitions (ULONG, DWORD, GUID, etc.).
+#include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 
 typedef pollfd pollfd_t;
 
@@ -300,7 +303,6 @@ private:
   std::unordered_map<s32, WiiSocket> WiiSockets;
   s32 errno_last = 0;
   std::vector<PollCommand> pending_polls;
-  std::chrono::time_point<std::chrono::high_resolution_clock> last_time =
-      std::chrono::high_resolution_clock::now();
+  TimePoint last_time = Clock::now();
 };
 }  // namespace IOS::HLE

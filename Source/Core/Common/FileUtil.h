@@ -33,7 +33,10 @@ enum
   D_GAMESETTINGS_IDX,     // user-specified settings which override both the global and the default
                           // settings (per game)
   D_SKYLANDERS_IDX,
-
+  D_STATFILES_IDX,
+  D_MSSBFILES_IDX,
+  D_HUDFILES_IDX,
+  D_STATELOGGER_IDX,
   D_MAPS_IDX,
   D_CACHE_IDX,
   D_COVERCACHE_IDX,
@@ -58,6 +61,7 @@ enum
   D_LOAD_IDX,
   D_LOGS_IDX,
   D_THEMES_IDX,
+  D_TEXTUREPACKS_IDX,
   D_STYLES_IDX,
   D_PIPES_IDX,
   D_MEMORYWATCHER_IDX,
@@ -72,13 +76,17 @@ enum
   D_WIISDCARDSYNCFOLDER_IDX,
   D_WIISYSCONF_IDX,
   D_GPU_DRIVERS_EXTRACTED,
+  D_GPU_DRIVERS_INSTALLED,
   D_GPU_DRIVERS_TMP,
   D_GPU_DRIVERS_HOOKS,
   D_GPU_DRIVERS_FILE_REDIRECT,
   D_ASM_ROOT_IDX,
   D_BANNERS_WIIROOT_IDX,
+  D_LAUNCHERS_IDX,
+  D_SOUNDS_IDX,
   FIRST_FILE_USER_PATH_IDX,
   F_DOLPHINCONFIG_IDX = FIRST_FILE_USER_PATH_IDX,
+  F_LOCALPLAYERSCONFIG_IDX,
   F_GCPADCONFIG_IDX,
   F_WIIPADCONFIG_IDX,
   F_GCKEYBOARDCONFIG_IDX,
@@ -98,6 +106,7 @@ enum
   F_FREELOOKCONFIG_IDX,
   F_GBABIOS_IDX,
   F_RETROACHIEVEMENTSCONFIG_IDX,
+  D_PRIMEHACK_MODLOADER_IDX,
   NUM_PATH_INDICES
 };
 
@@ -249,7 +258,7 @@ std::string GetBundleDirectory();
 std::string GetExePath();
 std::string GetExeDirectory();
 
-bool WriteStringToFile(const std::string& filename, std::string_view str);
+bool WriteStringToFile(const std::string& filename, std::string_view str, bool append=false);
 bool ReadFileToString(const std::string& filename, std::string& str);
 
 // To deal with Windows not fully supporting UTF-8 and Android not fully supporting paths.

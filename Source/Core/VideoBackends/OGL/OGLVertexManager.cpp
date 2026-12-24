@@ -79,7 +79,7 @@ bool VertexManager::Initialize()
             {TEXEL_BUFFER_FORMAT_R32G32_UINT, GL_RG32UI},
         }};
     glGenTextures(static_cast<GLsizei>(m_texel_buffer_views.size()), m_texel_buffer_views.data());
-    glActiveTexture(GL_MUTABLE_TEXTURE_INDEX);
+    ActivateMutableTextureUnit();
     for (const auto& it : format_mapping)
     {
       glBindTexture(GL_TEXTURE_BUFFER, m_texel_buffer_views[it.first]);
@@ -177,12 +177,16 @@ void VertexManager::CommitBuffer(u32 num_vertices, u32 vertex_stride, u32 num_in
   *out_base_vertex = vertex_stride > 0 ? (m_vertex_buffer->GetCurrentOffset() / vertex_stride) : 0;
   *out_base_index = m_index_buffer->GetCurrentOffset() / sizeof(u16);
 
-  CheckBufferBinding();
   m_vertex_buffer->Unmap(vertex_data_size);
   m_index_buffer->Unmap(index_data_size);
 
   ADDSTAT(g_stats.this_frame.bytes_vertex_streamed, vertex_data_size);
   ADDSTAT(g_stats.this_frame.bytes_index_streamed, index_data_size);
+}
+
+void VertexManager::BindCommittedBuffer(u32 /*vertex_stride*/)
+{
+  CheckBufferBinding();
 }
 
 void VertexManager::UploadUniforms()

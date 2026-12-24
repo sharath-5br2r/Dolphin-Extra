@@ -215,6 +215,7 @@ object NativeLibrary {
      * There should only ever be one EmulationActivity instantiated.
      */
     @JvmStatic
+    @Keep
     fun getEmulationActivity(): EmulationActivity? = emulationActivityRef.get()
 
     @JvmStatic
@@ -365,6 +366,9 @@ object NativeLibrary {
 
     @JvmStatic
     external fun PauseEmulation(overrideAchievementRestrictions: Boolean)
+
+    @JvmStatic
+    external fun ResetEmulation()
 
     @JvmStatic
     external fun StopEmulation()
@@ -600,4 +604,24 @@ object NativeLibrary {
     private external fun GetCurrentGameIDUnchecked(): String
 
     private external fun GetCurrentTitleDescriptionUnchecked(): String
+
+    @JvmStatic
+    external fun TestRcloneRemote(remote: String): String
+
+    @JvmStatic
+    external fun ReconnectRcloneRemote(remote: String): String
+
+    @JvmStatic
+    external fun GetRcloneRemoteConfig(remote: String): String
+
+    @JvmStatic
+    external fun SaveRcloneRemoteConfig(
+        oldName: String,
+        newName: String,
+        type: String,
+        optionsJson: String
+    ): Boolean
+
+    @JvmStatic
+    external fun DeleteRcloneRemote(remote: String): Boolean
 }

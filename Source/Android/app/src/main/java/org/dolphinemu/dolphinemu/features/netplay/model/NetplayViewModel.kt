@@ -11,15 +11,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.dolphinemu.dolphinemu.features.netplay.NetplaySession
+import org.dolphinemu.dolphinemu.features.netplay.model.ControllerMapping.Companion.emptyControllerMapping
+import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
@@ -58,6 +60,9 @@ class NetplayViewModel(
     val players = netplaySession.players
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
+    val controllerMapping = netplaySession.controllerMapping
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyControllerMapping())
+
     val messages = netplaySession.messages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
@@ -72,11 +77,20 @@ class NetplayViewModel(
     )
     val networkMode = _networkMode.asStateFlow()
 
-    private val _buffer = MutableStateFlow(IntSetting.NETPLAY_BUFFER_SIZE.int)
+    private val _buffer = MutableStateFlow(IntSetting.NETPLAY_MINIMUM_BUFFER_SIZE.int)
     val buffer = _buffer.asStateFlow()
+
+    private val _playerBuffer = MutableStateFlow(IntSetting.NETPLAY_PLAYER_BUFFER_SIZE.int)
+    val playerBuffer = _playerBuffer.asStateFlow()
 
     private val _clientBuffer = MutableStateFlow(IntSetting.NETPLAY_CLIENT_BUFFER_SIZE.int)
     val clientBuffer = _clientBuffer.asStateFlow()
+
+    private val _spectatorMode = MutableStateFlow(BooleanSetting.NETPLAY_SPECTATOR_MODE.boolean)
+    val spectatorMode = _spectatorMode.asStateFlow()
+
+    private val _brawlMusicOff = MutableStateFlow(BooleanSetting.NETPLAY_BRAWL_MUSIC_OFF.boolean)
+    val brawlMusicOff = _brawlMusicOff.asStateFlow()
 
     val gameFiles = GameFileCacheManager.getGameFiles().asFlow()
         .map { it.toList() }
@@ -104,16 +118,35 @@ class NetplayViewModel(
     private val _notAllPlayersHaveGame = Channel<Unit>(Channel.CONFLATED)
     val notAllPlayersHaveGame = _notAllPlayersHaveGame.receiveAsFlow()
 
+    private val _dualCoreWarning = Channel<Unit>(Channel.CONFLATED)
+    val dualCoreWarning = _dualCoreWarning.receiveAsFlow()
+
     fun startGame() {
-        if (netplaySession.doAllPlayersHaveGame()) {
-            netplaySession.startGame()
-        } else {
+        if (!netplaySession.doAllPlayersHaveGame()) {
             _notAllPlayersHaveGame.trySend(Unit)
+            return
         }
+
+        if (BooleanSetting.MAIN_CPU_THREAD.boolean &&
+            !BooleanSetting.NETPLAY_SKIP_DUAL_CORE_WARNING.boolean
+        ) {
+            _dualCoreWarning.trySend(Unit)
+            return
+        }
+
+        confirmStartGame()
     }
 
     fun confirmStartGame() {
         netplaySession.startGame()
+    }
+
+    fun setDualCoreEnabled(enabled: Boolean) {
+        BooleanSetting.MAIN_CPU_THREAD.setBoolean(NativeConfig.LAYER_BASE, enabled)
+    }
+
+    fun skipDualCoreWarning() {
+        BooleanSetting.NETPLAY_SKIP_DUAL_CORE_WARNING.setBoolean(NativeConfig.LAYER_BASE, true)
     }
 
     fun sendMessage(message: String) {
@@ -133,8 +166,14 @@ class NetplayViewModel(
 
     fun setBuffer(value: Int) {
         _buffer.value = value
-        IntSetting.NETPLAY_BUFFER_SIZE.setInt(NativeConfig.LAYER_BASE, value)
+        IntSetting.NETPLAY_MINIMUM_BUFFER_SIZE.setInt(NativeConfig.LAYER_BASE, value)
         netplaySession.adjustServerPadBufferSize(value)
+    }
+
+    fun setPlayerBuffer(value: Int) {
+        _playerBuffer.value = value
+        IntSetting.NETPLAY_PLAYER_BUFFER_SIZE.setInt(NativeConfig.LAYER_BASE, value)
+        netplaySession.adjustPlayerPadBufferSize(value)
     }
 
     fun setClientBuffer(value: Int) {
@@ -143,10 +182,39 @@ class NetplayViewModel(
         netplaySession.adjustClientPadBufferSize(value)
     }
 
+    fun setSpectatorMode(enabled: Boolean) {
+        _spectatorMode.value = enabled
+        BooleanSetting.NETPLAY_SPECTATOR_MODE.setBoolean(NativeConfig.LAYER_BASE, enabled)
+        netplaySession.setSpectator(enabled)
+    }
+
+    fun setBrawlMusicOff(enabled: Boolean) {
+        _brawlMusicOff.value = enabled
+        BooleanSetting.NETPLAY_BRAWL_MUSIC_OFF.setBoolean(NativeConfig.LAYER_BASE, enabled)
+    }
+
     fun changeGame(gameFile: GameFile) {
         StringSetting.NETPLAY_GAME.setString(NativeConfig.LAYER_BASE, gameFile.getGameId())
         netplaySession.changeGame(gameFile)
     }
+
+    fun setGamecubePort(portNumber: Int, player: Player?) {
+        netplaySession.setControllerMapping(
+            controllerMapping.value.withGamecubePort(portNumber, player)
+        )
+    }
+
+    fun setWiiRemote(remoteNumber: Int, player: Player?) {
+        netplaySession.setControllerMapping(
+            controllerMapping.value.withWiiRemote(remoteNumber, player)
+        )
+    }
+    
+    fun computeGameDigest() = netplaySession.computeGameDigest()
+
+    fun computeSDCardDigest() = netplaySession.computeSDCardDigest()
+
+    fun abortGameDigest() = netplaySession.abortGameDigest()
 
     private fun getLocalIp(): JoinAddress {
         val localIp = networkHelper.getLocalIpString()
@@ -176,12 +244,14 @@ class NetplayViewModel(
                         JoinInfoType.EXTERNAL to JoinAddress.Loading,
                     )
                 }
+
                 is TraversalState.Connected -> {
                     _joinAddresses.value += mapOf(
                         JoinInfoType.ROOM_ID to JoinAddress.Loaded(state.hostCode),
                         JoinInfoType.EXTERNAL to JoinAddress.Loaded(state.externalAddress),
                     )
                 }
+
                 is TraversalState.Failure -> {
                     _joinAddresses.value += mapOf(
                         JoinInfoType.ROOM_ID to JoinAddress.Unknown(retry),

@@ -37,6 +37,11 @@
         app:showAsAction="never"/>
 
     <item
+        android:id="@+id/menu_repair_wii_channels"
+        android:title="@string/wii_repair_channels"
+        app:showAsAction="never"/>
+
+    <item
         android:id="@+id/menu_load_wii_system_menu"
         android:title="@string/grid_menu_load_wii_system_menu"
         app:showAsAction="never"/>

@@ -14,6 +14,7 @@
 #include "Common/HookableEvent.h"
 #include "Core/Config/MainSettings.h"
 #include "DiscIO/Enums.h"
+#include "DolphinQt/ApplicationTheme.h"
 
 namespace Core
 {
@@ -39,6 +40,8 @@ class Settings final : public QObject
   Q_OBJECT
 
 public:
+  static constexpr bool DEFAULT_PREFERRED_VIEW_IS_LIST = false;
+
   Settings(const Settings&) = delete;
   Settings& operator=(const Settings&) = delete;
   Settings(Settings&&) = delete;
@@ -60,19 +63,7 @@ public:
   void SetUserStyleName(const QString& stylesheet_name);
   QString GetUserStyleName() const;
 
-  enum class StyleType : int
-  {
-    System = 0,
-    Light = 1,
-    Dark = 2,
-    User = 3,
-    FusionLight = 4,
-    FusionDarkGray = 5,
-    FusionDark = 6,
-
-    MinValue = 0,
-    MaxValue = 6,
-  };
+  using StyleType = ApplicationTheme::Type;
 
   void SetStyleType(StyleType type);
   StyleType GetStyleType() const;
@@ -103,7 +94,10 @@ public:
   void SetPreferredView(bool list);
   QString GetDefaultGame() const;
   void SetDefaultGame(const QString& path);
+  QString GetLauncherPath() const;
+  void SetLauncherPath(QString path);
   void RefreshGameList();
+  void RefreshMetadata();
   void NotifyRefreshGameListStarted();
   void NotifyRefreshGameListComplete();
   void NotifyMetadataRefreshComplete();
@@ -153,9 +147,10 @@ public:
   // Cheats
   bool GetCheatsEnabled() const;
 
+  bool GetPrimeEnabled() const;
+  void SetPrimeEnabled(bool enabled);
+
   // Debug
-  void SetDebugModeEnabled(bool enabled);
-  bool IsDebugModeEnabled() const;
   void SetRegistersVisible(bool enabled);
   bool IsRegistersVisible() const;
   void SetThreadsVisible(bool enabled);
@@ -183,13 +178,10 @@ public:
   QString GetAutoUpdateTrack() const;
   void SetAutoUpdateTrack(const QString& mode);
 
-  // Fallback Region
-  DiscIO::Region GetFallbackRegion() const;
-  void SetFallbackRegion(const DiscIO::Region& region);
-
   // Analytics
   bool IsAnalyticsEnabled() const;
   void SetAnalyticsEnabled(bool enabled);
+
 
 signals:
   void ConfigChanged();
@@ -198,6 +190,7 @@ signals:
   void PathAdded(const QString&);
   void PathRemoved(const QString&);
   void DefaultGameChanged(const QString&);
+  void LauncherPathChanged(const QString&);
   void GameListRefreshRequested();
   void GameListRefreshStarted();
   void GameListRefreshCompleted();
@@ -209,6 +202,7 @@ signals:
   void LockCursorChanged();
   void KeepWindowOnTopChanged(bool top);
   void NANDRefresh();
+  void WiiForwarderAutoSyncEnabled();
   void RegistersVisibilityChanged(bool visible);
   void ThreadsVisibilityChanged(bool visible);
   void LogVisibilityChanged(bool visible);
@@ -216,6 +210,7 @@ signals:
   void ToolBarVisibilityChanged(bool visible);
   void WidgetLockChanged(bool locked);
   void EnableCheatsChanged(bool enabled);
+  void EnablePrimeChanged(bool _t1);
   void WatchVisibilityChanged(bool visible);
   void BreakpointsVisibilityChanged(bool visible);
   void CodeVisibilityChanged(bool visible);
@@ -227,13 +222,14 @@ signals:
   void DebugFontChanged(const QFont& font);
   void ShowDemangledNamesChanged(bool enabled);
   void AutoUpdateTrackChanged(const QString& mode);
-  void FallbackRegionChanged(const DiscIO::Region& region);
   void AnalyticsToggled(bool enabled);
   void ReleaseDevices();
   void DevicesChanged();
   void WiiSpeakMuteChanged(bool muted);
   void EnableGfxModsChanged(bool enabled);
   void GameCountVisibilityChanged(bool visible);
+  void HardcoreModeChanged(bool enabled);
+  void AudioBackendChanged();
 
 private:
   Settings();

@@ -1,89 +1,125 @@
-## Dolphin Extra
-Dolphin Extra incorporates aspects of [DolphinCS](https://github.com/JoeysRetroHandhelds/DolphinCS) and [Better Wii Menu DE](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE) but instead syncs to pull requests. All branding is removed and the apk is optionally spoofed to Game for Peace`com.tencent.tmgp.pubgmhd`  for performance.
-Additionally Linux and Windows builds of Dolphin Extra is also available.
-Better Wii Menu DE is also ported to Android using AI to replicate the behaviour in Qt UI.
+# Dolphin Extra
+
+Dolphin Extra is a community-maintained fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the GameCube, Triforce and Wii emulator. It brings together downstream work from several Dolphin forks and carries the changes maintained in this repository.
+
+## Features
+
+- Game library forwarding to the Wii Menu, with support for common disc image formats.
+- Cloud save synchronization.
+- Android builds with Custom Storage, Wii Menu forwarding and Cloud Sync support.
+- Desktop builds for Linux (AppImage, Flatpak) and Windows.
+- Game Specific Hacks like PrimeHack and Project Rio are also supported.
 
 ## Releases
 
-Releases are built here automatically whenever Dolphin merges a PR into master. This fork
-tracks upstream Dolphin's PR in form of virtual tags, not commits or release tags. See
-[Releases page](../../releases) for builds. It is also visible in my [catalog](https://sharath-5br2r.github.io/catalog) of all projects
-with more clarity and Obtainium Instructions for Android.
+Find current builds on the [Dolphin Extra releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases). Builds are produced when this fork merges upstream changes. This repository follows upstream pull requests using virtual tags. Builds are also listed in the [project catalog](https://sharath-5br2r.github.io/apps), which includes Obtainium setup information.
 
-## Original Readmes
+This project is a rolling release and follows the reference tag with upstream Dolphin.
+
+## Building
+
+Initialize the downstream submodules before building:
+
+```sh
+git submodule update --init --recursive
+```
+
+Dolphin Extra uses CMake for Linux and macOS builds, Visual Studio for Windows, and Gradle with CMake for Android. See the matching build instructions in the collapsible upstream and Project+ guide below, or the [upstream Linux build guide](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Linux).
+
+### CMake (Linux / macOS)
+
+```sh
+cmake -B build -GNinja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+```
+
+To install system-wide:
+
+```sh
+sudo cmake --install build
+```
+
+### CMake (Windows)
+
+From a **Developer Command Prompt for VS** (or with Visual Studio / Clang-CL + Ninja configured):
+
+```bat
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+For Ninja preset builds (as used in [windows.yml](.github/workflows/windows.yml)), run:
+
+```bat
+cmake --preset ninja-release-x64
+cmake --build --preset ninja-build-release-x64 --target dolphin-emu
+```
+
+### Arch Linux (`PKGBUILD`)
+
+A [`PKGBUILD`](Distribution/Linux/Arch/PKGBUILD) is included for building and installing `dolphin-extra-git` and `dolphin-extra-tool-git` with `makepkg`:
+
+```sh
+cd Distribution/Linux/Arch
+makepkg -si
+```
+
+### Flatpak
+
+Dolphin Extra publishes an OSTree Flatpak repository to GitHub Pages via [Flatter](docs/flatter.md), as well as `.flatpak` bundles on the [releases page](https://github.com/sharath-5br2r/Dolphin-Extra/releases).
+
+To install from the Flatpak repository:
+
+```sh
+flatpak remote-add --if-not-exists dolphin-extra https://sharath-5br2r.github.io/Dolphin-Extra/index.flatpakrepo
+flatpak install dolphin-extra org.DolphinEmu.dolphin-emu
+```
+
+## Fork attributions
+
+Dolphin Extra tracks and incorporates work from these downstream repositories:
+
+- [DolphinCS](https://github.com/JoeysRetroHandhelds/DolphinCS)
+- [Better Wii Menu DE](https://github.com/Gavin-S-Dev/Better-Wii-Menu-DE)
+- [Dolphin CloudSync](https://github.com/gdiazbanuelos/dolphin-cloudsync)
+- [Project+ Dolphin](https://github.com/Project-Plus-Development-Team/Project-Plus-Dolphin)
+- [PrimeHack](https://github.com/shiiion/dolphin)
+- [ilyalissoboi/dolphin](https://github.com/ilyalissoboi/dolphin)
+
+Dolphin Extra is unofficial and is not affiliated with the Dolphin Emulator project. Dolphin and the included fork contributions retain their respective licenses and notices. The entire merging of these patches and CI enhancements is performed with AI assistance.
+
+## Source fork readmes and guides
+
+The sections below preserve source project descriptions and guides for attribution. Each is collapsed so the Dolphin Extra overview stays at the top.
 
 <details>
-<summary>DolphinCS</summary>
-DolphinCS is an unofficial fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the
-GameCube/Wii emulator. It is **not affiliated with the Dolphin Emulator project**.
+<summary>ilyalissoboi/dolphin source fork</summary>
 
-The only thing this fork changes is **where Dolphin stores its user data on Android**. Everything
-else is identical to upstream Dolphin.
-
-## What's different
-
-A settings toggle lets you choose where Dolphin's user data (settings, saves, game paths, etc.)
-lives:
-
-- **Scoped Storage** (default, same as official Dolphin)
-- **Internal Storage** (`/sdcard/dolphin-emu`)
-- **SD Card**, if a removable card is detected
-
-Switching locations offers to migrate your existing data to the new location automatically.
-
-Nothing else is added, removed, or changed.
-
-## Releases
-
-Releases here are built automatically whenever Dolphin publishes a new stable release. This fork
-tracks upstream Dolphin's release tags, not individual commits or dev builds. See the
-[Releases page](https://github.com/JoeysRetroHandhelds/DolphinCS/releases) for builds.
-
-## License
-
-DolphinCS is licensed under the GNU GPL version 2 (or any later version), same as upstream
-Dolphin. See [COPYING](COPYING) for the full license text.
+Dolphin Extra also tracks the [ilyalissoboi/dolphin](https://github.com/ilyalissoboi/dolphin) downstream repository as a source fork.
 
 </details>
 
 <details>
-<summary>Better Wii Menu - For Dolphin Emulator</summary>
+<summary>Dolphin CloudSync source README</summary>
 
-A custom Dolphin build that lets disc image files (.rvz, .iso, .wbfs, .gcz, .ciso, .wia) work as channels on the Wii System Menu.
+# Dolphin CloudSync - GameCube and Wii Cloud Saves
 
-Switching between games has never been easier!
-### Features
+This fork adds automatic cloud save syncing via [rclone](https://rclone.org/). Saves are automatically pushed to the cloud after each in-game save and pulled down before each game launch.
 
-- Automatically syncs users' Dolphin game library with the Wii Menu
+| Cloud Saves Menu Icon | Cloud Saves settings pane |
+|:---:|:---:|
+| ![](docs/cloudsaves.png) | ![](docs/cloudsavessettings.png) |
 
-- Switching between games is now possible with only the Wii Remote
+### How it works
 
-- Right-click or Hold(Android) any game in the Dolphin menu to manually add/remove games from the Wii Menu
-
-- Visually replicates the same experiences as if game files are .wad in Wii Menu
-
-### How to use
-
-#### Desktop
-
-1. Extract the zip
-2. Run `BetterWiiMenuDE.exe`
-3. Load up the Wii Menu or head straight into a game and enjoy easier game switching!
-
-#### Android
-
-1. Install the APK
-2. Open Dolphin
-3. Load up the Wii Menu or head straight into a game and enjoy easier game switching!
+- **On game launch** — Dolphin checks your configured cloud remote for any save newer than your local copy and downloads it before the game loads
+- **On in-game save** — Dolphin silently pushes the updated save file to the cloud in the background
+- Saves are organized as: `{Remote}/Dolphin Cloud Saves/{Game Title} ({Game ID})/`
 
 </details>
 
 <details>
-<summary>Original</summary>
-
-# Dolphin - A GameCube and Wii Emulator
-
-[Homepage](https://dolphin-emu.org/) | [Project Site](https://github.com/dolphin-emu/dolphin) | [Buildbot](https://dolphin.ci/) | [Forums](https://forums.dolphin-emu.org/) | [Wiki](https://wiki.dolphin-emu.org/) | [GitHub Wiki](https://github.com/dolphin-emu/dolphin/wiki) | [Issue Tracker](https://bugs.dolphin-emu.org/projects/emulator/issues) | [Coding Style](https://github.com/dolphin-emu/dolphin/blob/master/Contributing.md) | [Transifex Page](https://app.transifex.com/dolphinemu/dolphin-emu/dashboard/) | [Analytics](https://mon.dolphin-emu.org/)
+<summary>Project+ Dolphin source README and build guide</summary>
 
 Dolphin is an emulator for running GameCube and Wii games on Windows,
 Linux, macOS, and recent Android devices. It's licensed under the terms
@@ -119,26 +155,109 @@ Please read the [FAQ](https://dolphin-emu.org/docs/faq/) before using Dolphin.
 
 Dolphin can only be installed on devices that satisfy the above requirements. Attempting to install on an unsupported device will fail and display an error message.
 
-## Building
+## Building for Windows
 
-You may find building instructions on the appropriate wiki page for your operating system:
+Use the solution file `Source/dolphin-emu.sln` to build Dolphin on Windows.
+Dolphin targets the latest MSVC shipped with Visual Studio or Build Tools.
+Other compilers might be able to build Dolphin on Windows but have not been
+tested and are not recommended to be used. Git and latest Windows SDK must be
+installed when building.
 
-* [Windows](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Windows)
-* [Linux](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Linux)
-* [macOS](https://github.com/dolphin-emu/dolphin/wiki/Building-for-macOS)
-* [Android](#android-specific-instructions) <!-- TODO: Create a "Building for Android" wiki page and link it here -->
-* [OpenBSD](https://github.com/dolphin-emu/dolphin/wiki/Building-for-OpenBSD) (unsupported)
-
-Before building, make sure to pull all submodules:
-
+Make sure to pull submodules before building:
 ```sh
 git submodule update --init --recursive
 ```
 
-### Android-specific instructions
+The "Release" solution configuration includes performance optimizations for the best user experience but complicates debugging Dolphin.
+The "Debug" solution configuration is significantly slower, more verbose and less permissive but makes debugging Dolphin easier.
+
+## Building for Linux and macOS
+
+Dolphin requires [CMake](https://cmake.org/) for systems other than Windows.
+You need a recent version of GCC or Clang with decent c++20 support. CMake will
+inform you if your compiler is too old.
+Many libraries are bundled with Dolphin and used if they're not installed on
+your system. CMake will inform you if a bundled library is used or if you need
+to install any missing packages yourself. You may refer to the [wiki](https://github.com/dolphin-emu/dolphin/wiki/Building-for-Linux) for more information.
+
+Make sure to pull submodules before building:
+```sh
+git submodule update --init --recursive
+```
+
+### macOS Build Steps:
+
+A binary supporting a single architecture can be built using the following steps:
+
+1. `mkdir build`
+2. `cd build`
+3. `cmake ..`
+4. `make -j $(sysctl -n hw.logicalcpu)`
+
+An application bundle will be created in `./Binaries`.
+
+A script is also provided to build universal binaries supporting both x64 and ARM in the same
+application bundle using the following steps:
+
+1. `mkdir build`
+2. `cd build`
+3. `python ../BuildMacOSUniversalBinary.py`
+4. Universal binaries will be available in the `universal` folder
+
+Doing this is more complex as it requires installation of library dependencies for both x64 and ARM (or universal library
+equivalents) and may require specifying additional arguments to point to relevant library locations.
+Execute BuildMacOSUniversalBinary.py --help for more details.
+
+### Linux Global Build Steps:
+
+To install to your system.
+
+1. `mkdir build`
+2. `cd build`
+3. `cmake ..`
+4. `make -j $(nproc)`
+5. `sudo make install`
+
+### Linux Local Build Steps:
+
+Useful for development as root access is not required.
+
+1. `mkdir Build`
+2. `cd Build`
+3. `cmake .. -DLINUX_LOCAL_DEV=true`
+4. `make -j $(nproc)`
+5. `ln -s ../../Data/Sys Binaries/`
+
+### Linux Portable Build Steps:
+
+Can be stored on external storage and used on different Linux systems.
+Or useful for having multiple distinct Dolphin setups for testing/development/TAS.
+
+1. `mkdir Build`
+2. `cd Build`
+3. `cmake .. -DLINUX_LOCAL_DEV=true`
+4. `make -j $(nproc)`
+5. `cp -r ../Data/Sys/ ../Data/user/ ../Data/portable.txt Binaries/`
+
+
+### Linux AppImage Build Steps:
+
+Used for distribution of Project+ builds.
+
+1. `mkdir Build`
+2. `cd Build`
+3. `cmake .. -DLINUX_LOCAL_DEV=true -DCMAKE_INSTALL_PREFIX=/usr -GNinja`
+4. `../BuildLinuxAppImage.sh`
+
+## Building for Android
 
 These instructions assume familiarity with Android development. If you do not have an
 Android dev environment set up, see [AndroidSetup.md](AndroidSetup.md).
+
+Make sure to pull submodules before building:
+```sh
+git submodule update --init --recursive
+```
 
 If using Android Studio, import the Gradle project located in `./Source/Android`.
 
@@ -211,21 +330,21 @@ Usage: convert [options]... [FILE]...
 Options:
   -h, --help            show this help message and exit
   -u USER, --user=USER  User folder path, required for temporary processing
-                        files.Will be automatically created if this option is
+                        files. Will be automatically created if this option is
                         not set.
   -i FILE, --input=FILE
                         Path to disc image FILE.
   -o FILE, --output=FILE
                         Path to the destination FILE.
-  -f FORMAT, --format=FORMAT
-                        Container format to use. Default is RVZ. [iso|gcz|wia|rvz]
+  -f rvz|iso|gcz|wia, --format=rvz|iso|gcz|wia
+                        Container format to use. Default is RVZ.
   -s, --scrub           Scrub junk data as part of conversion.
   -b BLOCK_SIZE, --block_size=BLOCK_SIZE
                         Block size for GCZ/WIA/RVZ formats, as an integer.
                         Suggested value for RVZ: 131072 (128 KiB)
-  -c COMPRESSION, --compression=COMPRESSION
+  -c none|zstd|bzip2|lzma|lzma2, --compression=none|zstd|bzip2|lzma|lzma2
                         Compression method to use when converting to WIA/RVZ.
-                        Suggested value for RVZ: zstd [none|zstd|bzip|lzma|lzma2]
+                        Suggested value for RVZ: zstd
   -l COMPRESSION_LEVEL, --compression_level=COMPRESSION_LEVEL
                         Level of compression for the selected method. Ignored
                         if 'none'. Suggested value for zstd: 5
@@ -237,13 +356,13 @@ Usage: verify [options]...
 Options:
   -h, --help            show this help message and exit
   -u USER, --user=USER  User folder path, required for temporary processing
-                        files.Will be automatically created if this option is
+                        files. Will be automatically created if this option is
                         not set.
   -i FILE, --input=FILE
-                        Path to disc image FILE.
-  -a ALGORITHM, --algorithm=ALGORITHM
+                        Path to input file.
+  -a crc32|md5|sha1|rchash, --algorithm=crc32|md5|sha1|rchash
                         Optional. Compute and print the digest using the
-                        selected algorithm, then exit. [crc32|md5|sha1|rchash]
+                        selected algorithm, then exit.
 ```
 
 ```
@@ -283,3 +402,72 @@ Options:
 
 </details>
 
+<details>
+<summary>DolphinCS source README</summary>
+
+DolphinCS is an unofficial fork of [Dolphin](https://github.com/dolphin-emu/dolphin), the
+GameCube/Wii emulator. It is **not affiliated with the Dolphin Emulator project**.
+
+The only thing this fork changes is **where Dolphin stores its user data on Android**. Everything
+else is identical to upstream Dolphin.
+
+AI was used for the entire project.
+
+## What's different
+
+A settings toggle lets you choose where Dolphin's user data (settings, saves, game paths, etc.)
+lives:
+
+- **Scoped Storage** (default, same as official Dolphin)
+- **Internal Storage** (`/sdcard/dolphin-emu`)
+- **SD Card**, if a removable card is detected
+
+Switching locations offers to migrate your existing data to the new location automatically.
+
+Nothing else is added, removed, or changed.
+
+## Releases
+
+Releases here are built automatically whenever Dolphin publishes a new stable release. This fork
+tracks upstream Dolphin's release tags, not individual commits or dev builds. See the
+[Releases page](https://github.com/JoeysRetroHandhelds/DolphinCS/releases) for builds.
+
+## License
+
+DolphinCS is licensed under the GNU GPL version 2 (or any later version), same as upstream
+Dolphin. See [COPYING](COPYING) for the full license text.
+
+</details>
+
+<details>
+<summary>Better Wii Menu DE source README</summary>
+
+A custom Dolphin build that lets disc image files (.rvz, .iso, .wbfs, .gcz, .ciso, .wia) work as channels on the Wii System Menu.
+
+Switching between games has never been easier!
+
+### Features
+
+- Automatically syncs users' Dolphin game library with the Wii Menu
+
+- Switching between games is now possible with only the Wii Remote
+
+- Right-click or Hold(Android) any game in the Dolphin menu to manually add/remove games from the Wii Menu
+
+- Visually replicates the same experiences as if game files are .wad in Wii Menu
+
+### How to use
+
+#### Desktop
+
+1. Extract the zip
+2. Run `BetterWiiMenuDE.exe`
+3. Load up the Wii Menu or head straight into a game and enjoy easier game switching!
+
+#### Android
+
+1. Install the APK
+2. Open Dolphin
+3. Load up the Wii Menu or head straight into a game and enjoy easier game switching!
+
+</details>

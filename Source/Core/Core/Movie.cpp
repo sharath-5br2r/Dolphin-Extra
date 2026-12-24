@@ -7,7 +7,6 @@
 #include <array>
 #include <cstring>
 #include <iterator>
-#include <locale>
 #include <mbedtls/md.h>
 #include <mutex>
 #include <thread>
@@ -19,12 +18,14 @@
 #include <fmt/format.h>
 
 #include "Common/Assert.h"
+#include "Common/TimeUtil.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/Config/Config.h"
 #include "Common/FileUtil.h"
 #include "Common/Hash.h"
 #include "Common/IOFile.h"
+#include "Common/LocaleUtil.h"
 #include "Common/MsgHandler.h"
 #include "Common/NandPaths.h"
 #include "Common/StringUtil.h"
@@ -155,10 +156,11 @@ std::string MovieManager::GetRTCDisplay() const
   using ExpansionInterface::CEXIIPL;
 
   const time_t current_time = CEXIIPL::GetEmulatedTime(m_system, CEXIIPL::UNIX_EPOCH);
-  const tm gm_time = fmt::gmtime(current_time);
+  const tm gm_time = Common::LocalTime(current_time).value_or(std::tm{});
 
   // Use current locale for formatting time, as fmt is locale-agnostic by default.
-  return fmt::format(std::locale{""}, "Date/Time: {:%c}", gm_time);
+  // Using L for locale-dependent formatting.
+  return fmt::format(Common::GetEnvironmentLocale(), "Date/Time: {:L%c}", gm_time);
 }
 
 // NOTE: GPU Thread
@@ -1309,17 +1311,6 @@ void MovieManager::SaveRecording(const std::string& filename)
   header.filetype[3] = 0x1A;
   strncpy(header.gameID.data(), SConfig::GetInstance().GetGameID().c_str(), 6);
   header.bWii = m_system.IsWii();
-  header.controllers = 0;
-  header.GBAControllers = 0;
-  for (int i = 0; i < 4; ++i)
-  {
-    if (IsUsingGBA(i))
-      header.GBAControllers |= 1 << i;
-    if (IsUsingPad(i))
-      header.controllers |= 1 << i;
-    if (IsUsingWiimote(i) && m_system.IsWii())
-      header.controllers |= 1 << (i + 4);
-  }
 
   header.bFromSaveState = m_recording_from_save_state;
   header.frameCount = m_total_frames;
@@ -1336,7 +1327,6 @@ void MovieManager::SaveRecording(const std::string& filename)
   strncpy(header.discChange.data(), m_disc_change_filename.c_str(), header.discChange.size());
   strncpy(header.author.data(), m_author.c_str(), header.author.size());
   header.md5 = m_md5;
-  header.bongos = m_bongos;
   header.revision = m_revision;
   header.DSPiromHash = m_dsp_irom_hash;
   header.DSPcoefHash = m_dsp_coef_hash;
@@ -1366,8 +1356,8 @@ void MovieManager::SaveRecording(const std::string& filename)
 void MovieManager::GetSettings()
 {
   using ExpansionInterface::EXIDeviceType;
-  const EXIDeviceType slot_a_type = Config::Get(Config::MAIN_SLOT_A);
-  const EXIDeviceType slot_b_type = Config::Get(Config::MAIN_SLOT_B);
+  const EXIDeviceType slot_a_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_A);
+  const EXIDeviceType slot_b_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_B);
   const bool slot_a_has_raw_memcard = slot_a_type == EXIDeviceType::MemoryCard;
   const bool slot_a_has_gci_folder = slot_a_type == EXIDeviceType::MemoryCardFolder;
   const bool slot_b_has_raw_memcard = slot_b_type == EXIDeviceType::MemoryCard;

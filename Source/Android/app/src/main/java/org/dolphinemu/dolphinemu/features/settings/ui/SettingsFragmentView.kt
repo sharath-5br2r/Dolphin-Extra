@@ -2,12 +2,13 @@
 
 package org.dolphinemu.dolphinemu.features.settings.ui
 
+import android.os.Bundle
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import org.dolphinemu.dolphinemu.features.settings.model.Settings
 import org.dolphinemu.dolphinemu.features.settings.model.view.SettingsItem
-import org.dolphinemu.dolphinemu.utils.GpuDriverInstallResult
+import org.dolphinemu.dolphinemu.utils.InstalledGpuDriver
 
 /**
  * Abstraction for a screen showing a list of settings. Instances of
@@ -50,6 +51,12 @@ interface SettingsFragmentView {
      * @param menuKey Identifier for the settings group that should be shown.
      */
     fun loadSubMenu(menuKey: MenuTag)
+
+    /**
+     * Opens the settings screen containing a search result and scrolls to the result.
+     */
+    fun loadSearchResult(menuKey: MenuTag, settingPosition: Int, extras: Bundle?)
+
     fun showDialogFragment(fragment: DialogFragment)
 
     /**
@@ -67,7 +74,7 @@ interface SettingsFragmentView {
     /**
      * Have the fragment tell the containing Activity that a Setting was modified.
      */
-    fun onSettingChanged()
+    fun onSettingChanged(setting: SettingsItem? = null)
 
     /**
      * Refetches the values of all controller settings.
@@ -96,6 +103,11 @@ interface SettingsFragmentView {
     fun hasMenuTagActionForValue(menuTag: MenuTag, value: Int): Boolean
 
     /**
+     * Returns the arguments used when opening a navigable setting's associated screen.
+     */
+    fun getMenuTagActionExtras(menuTag: MenuTag, value: Int): Bundle?
+
+    /**
      * Controls whether the input mapping dialog should detect inputs from all devices,
      * not just the device configured for the controller.
      */
@@ -110,21 +122,14 @@ interface SettingsFragmentView {
     fun setOldControllerSettingsWarningVisibility(visible: Boolean)
 
     /**
-     * Called when the driver installation is finished
-     *
-     * @param result The result of the driver installation
+     * Opens the system file picker so the user can choose a GPU driver package (zip) to install.
      */
-    fun onDriverInstallDone(result: GpuDriverInstallResult)
+    fun askForDriverFile()
 
     /**
-     * Called when the driver uninstall process is finished
+     * Shows a dialog offering to use or delete an installed GPU driver.
      */
-    fun onDriverUninstallDone()
-
-    /**
-     * Shows a dialog asking the user to install or uninstall a GPU driver
-     */
-    fun showGpuDriverDialog()
+    fun showDriverActionDialog(driver: InstalledGpuDriver)
 
     /**
      * Launches the system folder picker so the user can choose a custom user data location.

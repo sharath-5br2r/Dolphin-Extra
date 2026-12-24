@@ -10,18 +10,18 @@ import org.dolphinemu.dolphinemu.model.GameFile
 import android.view.ViewGroup
 import android.view.LayoutInflater
 import android.view.View
-import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.R
 import android.view.animation.AnimationUtils
-import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.dolphinemu.dolphinemu.databinding.CardGameBinding
+import org.dolphinemu.dolphinemu.dialogs.GameDiscSelectionDialog
 import org.dolphinemu.dolphinemu.dialogs.GamePropertiesDialog
 import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
+import org.dolphinemu.dolphinemu.services.GameFileCacheManager
 import org.dolphinemu.dolphinemu.utils.CoilUtils
 import java.util.ArrayList
 
@@ -61,13 +61,14 @@ class GameAdapter : RecyclerView.Adapter<GameViewHolder>(),
         val gameFile = mGameFiles[position]
 
         holder.apply {
+            val title = gameFile.getTitle(GameFileCacheManager.getTitleDatabase())
             if (BooleanSetting.MAIN_SHOW_GAME_TITLES.boolean) {
-                binding.textGameTitle.text = gameFile.getTitle()
+                binding.textGameTitle.text = title
                 binding.textGameTitle.visibility = View.VISIBLE
                 binding.textGameTitleInner.visibility = View.GONE
                 binding.textGameCaption.visibility = View.VISIBLE
             } else {
-                binding.textGameTitleInner.text = gameFile.getTitle()
+                binding.textGameTitleInner.text = title
                 binding.textGameTitleInner.visibility = View.VISIBLE
                 binding.textGameTitle.visibility = View.GONE
                 binding.textGameCaption.visibility = View.GONE
@@ -80,12 +81,7 @@ class GameAdapter : RecyclerView.Adapter<GameViewHolder>(),
         val animateOut = AnimationUtils.loadAnimation(context, R.anim.anim_card_game_out)
         animateOut.fillAfter = true
         holder.apply {
-            if (GameFileCacheManager.findSecondDisc(gameFile) != null) {
-                binding.textGameCaption.text =
-                    context.getString(R.string.disc_number, gameFile.getDiscNumber() + 1)
-            } else {
-                binding.textGameCaption.text = gameFile.getCompany()
-            }
+            binding.textGameCaption.text = getGameCardCaption(context, gameFile)
             holder.gameFile = gameFile
             binding.root.onFocusChangeListener =
                 View.OnFocusChangeListener { _: View?, hasFocus: Boolean ->
@@ -144,8 +140,7 @@ class GameAdapter : RecyclerView.Adapter<GameViewHolder>(),
      */
     override fun onClick(view: View) {
         val holder = view.tag as GameViewHolder
-        val paths = GameFileCacheManager.findSecondDiscAndGetPaths(holder.gameFile)
-        EmulationActivity.launch(view.context as FragmentActivity, paths, false)
+        GameDiscSelectionDialog.launchGame(view.context as FragmentActivity, holder.gameFile!!)
     }
 
     /**

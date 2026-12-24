@@ -12,7 +12,7 @@ class GameFile private constructor(private val pointer: Long) {
 
     external fun getPlatform(): Int
 
-    external fun getTitle(): String
+    external fun getTitle(titleDatabase: TitleDatabase?): String
 
     external fun getDescription(): String
 
@@ -23,6 +23,8 @@ class GameFile private constructor(private val pointer: Long) {
     external fun getRegion(): Int
 
     external fun getPath(): String
+
+    external fun getFileName(): String
 
     external fun getGameId(): String
 

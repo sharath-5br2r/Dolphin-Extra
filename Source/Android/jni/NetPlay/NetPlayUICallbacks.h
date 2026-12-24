@@ -39,7 +39,9 @@ public:
   void OnMsgPowerButton() override;
   void OnPlayerConnect(const std::string& player) override;
   void OnPlayerDisconnect(const std::string& player) override;
-  void OnPadBufferChanged(u32 buffer) override;
+  void OnMinimumPadBufferChanged(u32 buffer) override;
+  void OnPlayerPadBufferChanged(u32 buffer) override;
+  bool IsSpectator() override;
   void OnHostInputAuthorityChanged(bool enabled) override;
   void OnDesync(u32 frame, const std::string& player) override;
   void OnConnectionLost() override;
@@ -66,6 +68,11 @@ public:
   void HideChunkedProgressDialog() override;
   void SetChunkedProgress(int pid, u64 progress) override;
   void SetHostWiiSyncData(std::vector<u64> titles, std::string redirect_folder) override;
+
+  const NetPlay::SyncIdentifier& GetCurrentGameIdentifier() const
+  {
+    return m_current_game_identifier;
+  }
 
 private:
   jobject GetNetplaySessionLocalRef(JNIEnv* env) const;

@@ -124,7 +124,7 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
         val versionName = BuildConfig.VERSION_NAME
         mainView.setVersionString(versionName)
 
-        GameFileCacheManager.getGameFiles().observe(activity) { mainView.showGames() }
+        GameFileCacheManager.getLibraryGameFiles().observe(activity) { mainView.showGames() }
         val refreshObserver =
             Observer<Boolean> { _: Boolean? -> mainView.setRefreshing(GameFileCacheManager.isLoadingOrRescanning()) }
         GameFileCacheManager.isLoading().observe(activity, refreshObserver)
@@ -191,6 +191,23 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
             AfterDirectoryInitializationRunner().runWithLifecycle(
                 activity
             ) { requestDiscForWiiMenuFile.launch("*/*") }
+            true
+        }
+
+        R.id.menu_repair_wii_channels -> {
+            AfterDirectoryInitializationRunner().runWithLifecycle(activity) {
+                ThreadUtil.runOnThreadAndShowResult(
+                    activity,
+                    R.string.wii_repair_channels_running,
+                    0,
+                    {
+                        activity.getString(
+                            if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                            else R.string.wii_repair_channels_failure
+                        )
+                    }
+                )
+            }
             true
         }
 
@@ -350,7 +367,7 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
     private fun launchOnlineUpdate() {
         if (WiiUtils.isSystemMenuInstalled()) {
             val viewModel = ViewModelProvider(activity)[SystemUpdateViewModel::class.java]
-            viewModel.region = -1
+            viewModel.prepareOnlineUpdate(-1)
             launchUpdateProgressBarFragment(activity)
         } else {
             SystemMenuNotInstalledDialogFragment().show(
@@ -386,7 +403,7 @@ class MainPresenter(private val mainView: MainView, private val activity: Fragme
         @JvmStatic
         fun launchDiscUpdate(path: String, activity: FragmentActivity) {
             val viewModel = ViewModelProvider(activity)[SystemUpdateViewModel::class.java]
-            viewModel.discPath = path
+            viewModel.prepareDiscUpdate(path)
             launchUpdateProgressBarFragment(activity)
         }
 

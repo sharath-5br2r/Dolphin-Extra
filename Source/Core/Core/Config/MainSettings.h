@@ -16,10 +16,8 @@
 
 // DSP Backend Types
 #define BACKEND_NULLSOUND _trans("No Audio Output")
-#define BACKEND_ALSA "ALSA"
 #define BACKEND_CUBEB "Cubeb"
 #define BACKEND_OPENAL "OpenAL"
-#define BACKEND_PULSEAUDIO "Pulse"
 #define BACKEND_OPENSLES "OpenSLES"
 #define BACKEND_WASAPI _trans("WASAPI (Exclusive Mode)")
 
@@ -99,6 +97,9 @@ extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SLOT_B;
 extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_1;
 extern const Info<ExpansionInterface::EXIDeviceType> MAIN_SERIAL_PORT_2;
 const Info<ExpansionInterface::EXIDeviceType>& GetInfoForEXIDevice(ExpansionInterface::Slot slot);
+extern const std::array<Info<std::string>, 2> MAIN_GC_MIC_MICROPHONE;
+extern const std::array<Info<bool>, 2> MAIN_GC_MIC_MUTED;
+extern const std::array<Info<s16>, 2> MAIN_GC_MIC_VOLUME_MODIFIER;
 extern const Info<std::string> MAIN_BBA_MAC;
 extern const Info<std::string> MAIN_BBA_XLINK_IP;
 extern const Info<bool> MAIN_BBA_XLINK_CHAT_OSD;
@@ -113,13 +114,13 @@ extern const Info<bool> MAIN_WII_SD_CARD;
 extern const Info<bool> MAIN_WII_SD_CARD_ENABLE_FOLDER_SYNC;
 extern const Info<u64> MAIN_WII_SD_CARD_FILESIZE;
 extern const Info<bool> MAIN_WII_KEYBOARD;
+extern const Info<bool> MAIN_WII_FORWARDER_AUTO_SYNC;
 extern const Info<bool> MAIN_WIIMOTE_CONTINUOUS_SCANNING;
 extern const Info<std::string> MAIN_WIIMOTE_AUTO_CONNECT_ADDRESSES;
 extern const Info<bool> MAIN_WIIMOTE_ENABLE_SPEAKER;
 extern const Info<bool> MAIN_CONNECT_WIIMOTES_FOR_CONTROLLER_INTERFACE;
 extern const Info<bool> MAIN_MMU;
 extern const Info<bool> MAIN_PAUSE_ON_PANIC;
-extern const Info<int> MAIN_BB_DUMP_PORT;
 extern const Info<bool> MAIN_SYNC_GPU;
 extern const Info<int> MAIN_SYNC_GPU_MAX_DISTANCE;
 extern const Info<int> MAIN_SYNC_GPU_MIN_DISTANCE;
@@ -191,6 +192,7 @@ bool ShouldUseDPL2Decoder();
 
 extern const Info<std::string> MAIN_FULLSCREEN_DISPLAY_RES;
 extern const Info<bool> MAIN_FULLSCREEN;
+extern const Info<bool> MAIN_FULLSCREEN_ON_DOUBLE_CLICK;
 extern const Info<bool> MAIN_RENDER_TO_MAIN;
 extern const Info<int> MAIN_RENDER_WINDOW_XPOS;
 extern const Info<int> MAIN_RENDER_WINDOW_YPOS;
@@ -205,6 +207,7 @@ extern const Info<bool> MAIN_TIME_TRACKING;
 
 extern const Info<std::string> MAIN_DUMP_PATH;
 extern const Info<std::string> MAIN_LOAD_PATH;
+extern const Info<std::string> MAIN_LAUNCHER_PATH;
 extern const Info<std::string> MAIN_RESOURCEPACK_PATH;
 extern const Info<std::string> MAIN_FS_PATH;
 extern const Info<std::string> MAIN_WII_SD_CARD_IMAGE_PATH;
@@ -248,7 +251,9 @@ extern const Info<bool> MAIN_USE_HIGH_CONTRAST_TOOLTIPS;
 extern const Info<bool> MAIN_USE_PANIC_HANDLERS;
 extern const Info<bool> MAIN_ABORT_ON_PANIC_ALERT;
 extern const Info<bool> MAIN_OSD_MESSAGES;
+extern const Info<bool> MAIN_SHOW_ADAPTER_WARNING;
 extern const Info<int> MAIN_OSD_FONT_SIZE;
+extern const Info<bool> MAIN_OSD_CLIP_PLAYER_NAMES;
 extern const Info<bool> MAIN_SKIP_NKIT_WARNING;
 extern const Info<bool> MAIN_CONFIRM_ON_STOP;
 
@@ -314,6 +319,7 @@ extern const Info<bool> MAIN_GAMELIST_COLUMN_BLOCK_SIZE;
 extern const Info<bool> MAIN_GAMELIST_COLUMN_COMPRESSION;
 extern const Info<bool> MAIN_GAMELIST_COLUMN_TIME_PLAYED;
 extern const Info<bool> MAIN_GAMELIST_COLUMN_TAGS;
+extern const Info<bool> MAIN_GAMELIST_COLUMN_PHSUPPORT;
 
 // Main.FifoPlayer
 
@@ -324,6 +330,14 @@ extern const Info<bool> MAIN_FIFOPLAYER_EARLY_MEMORY_UPDATES;
 
 extern const Info<std::string> MAIN_AUTOUPDATE_UPDATE_TRACK;
 extern const Info<std::string> MAIN_AUTOUPDATE_HASH_OVERRIDE;
+extern const Info<std::string> MAIN_AUTOUPDATE_SKIPPED_VERSION;
+
+// Main.CloudSync
+
+extern const Info<bool> MAIN_CLOUDSYNC_ENABLED;
+extern const Info<std::string> MAIN_CLOUDSYNC_REMOTE;
+extern const Info<std::string> MAIN_CLOUDSYNC_REMOTE_FOLDER;
+extern const Info<std::string> MAIN_CLOUDSYNC_CONFIG_FILE;
 
 // Main.Movie
 
@@ -404,6 +418,44 @@ static constexpr std::size_t WIIMOTE_SPEAKER_COUNT = 4;
 extern const Info<bool> MAIN_WIIMOTE_AUDIO_ROUTING_ENABLED;
 extern const std::array<Info<bool>, WIIMOTE_SPEAKER_COUNT> MAIN_WIIMOTE_AUDIO_OUTPUT_ENABLED;
 extern const std::array<Info<std::string>, WIIMOTE_SPEAKER_COUNT> MAIN_WIIMOTE_AUDIO_OUTPUT_DEVICE;
+
+// Main.GBAAudioRouting
+
+static constexpr std::size_t GBA_SPEAKER_COUNT = 4;
+
+extern const Info<bool> MAIN_GBA_AUDIO_ROUTING_ENABLED;
+extern const std::array<Info<bool>, GBA_SPEAKER_COUNT> MAIN_GBA_AUDIO_OUTPUT_ENABLED;
+extern const std::array<Info<std::string>, GBA_SPEAKER_COUNT> MAIN_GBA_AUDIO_OUTPUT_DEVICE;
+
+// PrimeHack
+extern const Info<bool> PRIMEHACK_ENABLE;
+extern const Info<bool> PRIMEHACK_INITIAL_RUN;
+extern const Info<bool> PRIMEHACK_PROMPT_TAB;
+
+extern const Info<bool> PRIMEHACK_NOCLIP;
+extern const Info<bool> PRIMEHACK_INVULNERABILITY;
+extern const Info<bool> PRIMEHACK_SKIPMP2_PORTAL;
+extern const Info<bool> PRIMEHACK_SKIPPABLE_CUTSCENES;
+extern const Info<bool> PRIMEHACK_RESTORE_SCANDASH;
+extern const Info<bool> PRIMEHACK_FRIENDVOUCHERS;
+extern const Info<bool> PRIMEHACK_DISABLE_HUDMEMO;
+extern const Info<bool> PRIMEHACK_UNLOCK_HYPERMODE;
+extern const Info<bool> PRIMEHACK_ANYBEAM_DOOR;
+extern const Info<bool> PRIMEHACK_MODLOADER_ENABLED;
+
+// PrimeHack
+extern const Info<bool> PRIMEHACK_ENABLE;
+extern const Info<bool> PRIMEHACK_INITIAL_RUN;
+extern const Info<bool> PRIMEHACK_PROMPT_TAB;
+
+extern const Info<bool> PRIMEHACK_NOCLIP;
+extern const Info<bool> PRIMEHACK_INVULNERABILITY;
+extern const Info<bool> PRIMEHACK_SKIPMP2_PORTAL;
+extern const Info<bool> PRIMEHACK_SKIPPABLE_CUTSCENES;
+extern const Info<bool> PRIMEHACK_RESTORE_SCANDASH;
+extern const Info<bool> PRIMEHACK_FRIENDVOUCHERS;
+extern const Info<bool> PRIMEHACK_DISABLE_HUDMEMO;
+extern const Info<bool> PRIMEHACK_UNLOCK_HYPERMODE;
 
 // GameCube path utility functions
 

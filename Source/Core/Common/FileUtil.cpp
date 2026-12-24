@@ -3,6 +3,7 @@
 
 #include "Common/FileUtil.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -13,6 +14,7 @@
 #include <stack>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "Common/CommonFuncs.h"
@@ -74,7 +76,7 @@ static Common::DynamicLibrary s_security_framework;
 using DolSecTranslocateIsTranslocatedURL = Boolean (*)(CFURLRef path, bool* isTranslocated,
                                                        CFErrorRef* __nullable error);
 using DolSecTranslocateCreateOriginalPathForURL = CFURLRef
-__nullable (*)(CFURLRef translocatedPath, CFErrorRef* __nullable error);
+    __nullable (*)(CFURLRef translocatedPath, CFErrorRef* __nullable error);
 
 static DolSecTranslocateIsTranslocatedURL s_is_translocated_url;
 static DolSecTranslocateCreateOriginalPathForURL s_create_orig_path;
@@ -281,7 +283,23 @@ bool Rename(const std::string& srcFilename, const std::string& destFilename)
 {
   DEBUG_LOG_FMT(COMMON, "{}: {} --> {}", __func__, srcFilename, destFilename);
   std::error_code error;
-  std::filesystem::rename(StringToPath(srcFilename), StringToPath(destFilename), error);
+  const auto source = StringToPath(srcFilename);
+  const auto destination = StringToPath(destFilename);
+  std::filesystem::rename(source, destination, error);
+#ifdef _WIN32
+  // Readers such as indexers can briefly hold files without FILE_SHARE_DELETE. Atomic
+  // configuration/FST replacement must tolerate those locks without opening a modal alert.
+  // Permanent access failures still return to the caller after at most 100 ms of retries.
+  for (int attempt = 0; error && attempt < 10; ++attempt)
+  {
+    if (error.category() != std::system_category() ||
+        (error.value() != ERROR_SHARING_VIOLATION && error.value() != ERROR_LOCK_VIOLATION &&
+         error.value() != ERROR_ACCESS_DENIED))
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::filesystem::rename(source, destination, error);
+  }
+#endif
   if (error)
   {
     ERROR_LOG_FMT(COMMON, "{} failed: {} --> {}: {}", __func__, srcFilename, destFilename,
@@ -740,6 +758,11 @@ std::string GetExePath()
   if (sysctl(name, 4, dolphin_exe_path.data(), &length, nullptr, 0) != 0)
     return {};
   return dolphin_exe_path;
+#elif defined(__OpenBSD__) && defined(HAVE_GETEXECPATH)
+  char dolphin_exe_path[PATH_MAX];
+  if (getexecpath(dolphin_exe_path, sizeof(dolphin_exe_path)) != 0)
+    return {};
+  return dolphin_exe_path;
 #else
   char dolphin_exe_path[PATH_MAX];
   ssize_t len = ::readlink("/proc/self/exe", dolphin_exe_path, sizeof(dolphin_exe_path));
@@ -777,6 +800,8 @@ static std::string CreateSysDirectoryPath()
   const std::string local_sys_directory = GetExeDirectory() + DIR_SEP SYS_FOLDER_NAME DIR_SEP;
   if (IsDirectory(local_sys_directory))
     sys_directory = local_sys_directory;
+  else if (!IsDirectory(SYSDATA_DIR) && IsDirectory(DATA_DIR "sys"))
+    sys_directory = DATA_DIR "sys" DIR_SEP;  // Installs packaged before the Sys rename
   else
     sys_directory = SYSDATA_DIR DIR_SEP;
 
@@ -818,6 +843,8 @@ const std::string GetGpuDriverDirectory(unsigned int dir_index)
   {
   case D_GPU_DRIVERS_EXTRACTED:
     return s_android_driver_directory + DIR_SEP GPU_DRIVERS_EXTRACTED DIR_SEP;
+  case D_GPU_DRIVERS_INSTALLED:
+    return s_android_driver_directory + DIR_SEP GPU_DRIVERS_INSTALLED DIR_SEP;
   case D_GPU_DRIVERS_TMP:
     return s_android_driver_directory + DIR_SEP GPU_DRIVERS_TMP DIR_SEP;
   case D_GPU_DRIVERS_HOOKS:
@@ -841,6 +868,10 @@ static void RebuildUserDirectories(unsigned int dir_index)
     s_user_paths[D_TRIUSER_IDX] = s_user_paths[D_USER_IDX] + TRI_USER_DIR DIR_SEP;
     s_user_paths[D_CONFIG_IDX] = s_user_paths[D_USER_IDX] + CONFIG_DIR DIR_SEP;
     s_user_paths[D_GAMESETTINGS_IDX] = s_user_paths[D_USER_IDX] + GAMESETTINGS_DIR DIR_SEP;
+    s_user_paths[D_STATFILES_IDX] = s_user_paths[D_USER_IDX] + STATFILES_DIR DIR_SEP;
+    s_user_paths[D_MSSBFILES_IDX] = s_user_paths[D_STATFILES_IDX] + MSSBFILES_DIR DIR_SEP;
+    s_user_paths[D_HUDFILES_IDX] = s_user_paths[D_USER_IDX] + HUDFILES_DIR DIR_SEP;
+    s_user_paths[D_STATELOGGER_IDX] = s_user_paths[D_USER_IDX] + STATELOGGERFILES_DIR DIR_SEP;
     s_user_paths[D_MAPS_IDX] = s_user_paths[D_USER_IDX] + MAPS_DIR DIR_SEP;
     s_user_paths[D_CACHE_IDX] = s_user_paths[D_USER_IDX] + CACHE_DIR DIR_SEP;
     s_user_paths[D_COVERCACHE_IDX] = s_user_paths[D_CACHE_IDX] + COVERCACHE_DIR DIR_SEP;
@@ -868,6 +899,7 @@ static void RebuildUserDirectories(unsigned int dir_index)
         s_user_paths[D_DUMPDEBUG_IDX] + DUMP_DEBUG_JITBLOCKS_DIR DIR_SEP;
     s_user_paths[D_LOGS_IDX] = s_user_paths[D_USER_IDX] + LOGS_DIR DIR_SEP;
     s_user_paths[D_THEMES_IDX] = s_user_paths[D_USER_IDX] + THEMES_DIR DIR_SEP;
+    s_user_paths[D_TEXTUREPACKS_IDX] = s_user_paths[D_USER_IDX] + TEXTUREPACKS_DIR DIR_SEP;
     s_user_paths[D_STYLES_IDX] = s_user_paths[D_USER_IDX] + STYLES_DIR DIR_SEP;
     s_user_paths[D_PIPES_IDX] = s_user_paths[D_USER_IDX] + PIPES_DIR DIR_SEP;
     s_user_paths[D_WFSROOT_IDX] = s_user_paths[D_USER_IDX] + WFSROOT_DIR DIR_SEP;
@@ -879,7 +911,9 @@ static void RebuildUserDirectories(unsigned int dir_index)
     s_user_paths[D_FIRMWARE_IDX] = s_user_paths[D_LOAD_IDX] + FIRMWARE_DIR DIR_SEP;
     s_user_paths[D_WIISYSCONF_IDX] = s_user_paths[D_WIIROOT_IDX] + WII_SYSCONF_DIR DIR_SEP;
     s_user_paths[D_WIISDCARDSYNCFOLDER_IDX] = s_user_paths[D_LOAD_IDX] + WIISDSYNC_DIR DIR_SEP;
+    s_user_paths[D_LAUNCHERS_IDX] = s_user_paths[D_USER_IDX] + LAUNCHER_DIR DIR_SEP;
     s_user_paths[F_DOLPHINCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + DOLPHIN_CONFIG;
+    s_user_paths[F_LOCALPLAYERSCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + LOCALPLAYERS_CONFIG;
     s_user_paths[F_GCPADCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + GCPAD_CONFIG;
     s_user_paths[F_WIIPADCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + WIIPAD_CONFIG;
     s_user_paths[F_GCKEYBOARDCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + GCKEYBOARD_CONFIG;
@@ -896,7 +930,7 @@ static void RebuildUserDirectories(unsigned int dir_index)
     s_user_paths[F_ARAMDUMP_IDX] = s_user_paths[D_DUMP_IDX] + ARAM_DUMP;
     s_user_paths[F_FAKEVMEMDUMP_IDX] = s_user_paths[D_DUMP_IDX] + FAKEVMEM_DUMP;
     s_user_paths[F_GCSRAM_IDX] = s_user_paths[D_GCUSER_IDX] + GC_SRAM;
-    s_user_paths[F_WIISDCARDIMAGE_IDX] = s_user_paths[D_LOAD_IDX] + WII_SD_CARD_IMAGE;
+    s_user_paths[F_WIISDCARDIMAGE_IDX] = s_user_paths[D_WIIROOT_IDX] + WII_SD_CARD_IMAGE;
     s_user_paths[F_WIISYSCONF_IDX] = s_user_paths[D_WIISYSCONF_IDX] + WII_SYSCONF;
 
     s_user_paths[D_MEMORYWATCHER_IDX] = s_user_paths[D_USER_IDX] + MEMORYWATCHER_DIR DIR_SEP;
@@ -910,6 +944,9 @@ static void RebuildUserDirectories(unsigned int dir_index)
     s_user_paths[F_GBABIOS_IDX] = s_user_paths[D_GBAUSER_IDX] + GBA_BIOS;
 
     s_user_paths[D_ASM_ROOT_IDX] = s_user_paths[D_USER_IDX] + ASSEMBLY_DIR DIR_SEP;
+    s_user_paths[D_SOUNDS_IDX] = s_user_paths[D_LOAD_IDX] + SOUNDS_DIR DIR_SEP;
+
+    s_user_paths[D_PRIMEHACK_MODLOADER_IDX] = s_user_paths[D_USER_IDX] + MODLOADER_DIR DIR_SEP;
 
     // The shader cache has moved to the cache directory, so remove the old one.
     // TODO: remove that someday.
@@ -918,6 +955,7 @@ static void RebuildUserDirectories(unsigned int dir_index)
 
   case D_CONFIG_IDX:
     s_user_paths[F_DOLPHINCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + DOLPHIN_CONFIG;
+    s_user_paths[F_LOCALPLAYERSCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + LOCALPLAYERS_CONFIG;
     s_user_paths[F_GCPADCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + GCPAD_CONFIG;
     s_user_paths[F_GCKEYBOARDCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + GCKEYBOARD_CONFIG;
     s_user_paths[F_WIIPADCONFIG_IDX] = s_user_paths[D_CONFIG_IDX] + WIIPAD_CONFIG;
@@ -970,6 +1008,8 @@ static void RebuildUserDirectories(unsigned int dir_index)
     s_user_paths[D_DYNAMICINPUT_IDX] = s_user_paths[D_LOAD_IDX] + DYNAMICINPUT_DIR DIR_SEP;
     s_user_paths[D_GRAPHICSMOD_IDX] = s_user_paths[D_LOAD_IDX] + GRAPHICSMOD_DIR DIR_SEP;
     s_user_paths[D_BANNERS_WIIROOT_IDX] = s_user_paths[D_LOAD_IDX] + WIIBANNERS_DIR DIR_SEP;
+    s_user_paths[D_SOUNDS_IDX] = s_user_paths[D_LOAD_IDX] + SOUNDS_DIR DIR_SEP;
+    s_user_paths[D_TEXTUREPACKS_IDX] = s_user_paths[D_USER_IDX] + TEXTUREPACKS_DIR DIR_SEP;
     break;
   }
 }
@@ -1026,8 +1066,11 @@ std::string GetThemeDir(const std::string& theme_name)
   return GetSysDirectory() + THEMES_DIR "/" DEFAULT_THEME_DIR "/";
 }
 
-bool WriteStringToFile(const std::string& filename, std::string_view str)
+bool WriteStringToFile(const std::string& filename, std::string_view str, bool append)
 {
+  if (append){
+    return File::IOFile(filename, "ab").WriteBytes(str.data(), str.size());
+  }
   return File::IOFile(filename, "wb").WriteBytes(str.data(), str.size());
 }
 

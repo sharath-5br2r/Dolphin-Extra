@@ -9,6 +9,7 @@
 #include "Common/CPUDetect.h"
 #include "Common/CommonTypes.h"
 #include "Common/Contains.h"
+#include "Common/Logging/Log.h"
 
 #include "Core/CPUThreadConfigCallback.h"
 #include "Core/Config/GraphicsSettings.h"
@@ -66,6 +67,7 @@ void VideoConfig::Refresh()
       auto& system = Core::System::GetInstance();
 
       const bool lock_gpu_thread = Core::IsRunning(system);
+      const bool was_running = Core::GetState(system) == Core::State::Running;
       if (lock_gpu_thread)
         system.GetFifo().PauseAndLock();
 
@@ -73,7 +75,7 @@ void VideoConfig::Refresh()
       g_Config.VerifyValidity();
 
       if (lock_gpu_thread)
-        system.GetFifo().RestoreState(true);
+        system.GetFifo().RestoreState(was_running);
     };
 
     s_config_changed_callback_id =
@@ -87,6 +89,7 @@ void VideoConfig::Refresh()
 
   bWidescreenHack = Config::Get(Config::GFX_WIDESCREEN_HACK);
   aspect_mode = Config::Get(Config::GFX_ASPECT_RATIO);
+  bIntegerScaling = Config::Get(Config::GFX_INTEGER_SCALING);
   custom_aspect_width = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_WIDTH);
   custom_aspect_height = Config::Get(Config::GFX_CUSTOM_ASPECT_RATIO_HEIGHT);
   suggested_aspect_mode = Config::Get(Config::GFX_SUGGESTED_ASPECT_RATIO);
@@ -113,6 +116,11 @@ void VideoConfig::Refresh()
   bShowSpeed = Config::Get(Config::GFX_SHOW_SPEED);
   bShowSpeedColors = Config::Get(Config::GFX_SHOW_SPEED_COLORS);
   iPerfSampleUSec = Config::Get(Config::GFX_PERF_SAMP_WINDOW) * 1000;
+  bShowPlayerNames = Config::Get(Config::GFX_SHOW_PLAYER_NAMES);
+  bTrainingModeOverlay = Config::Get(Config::GFX_TRAINING_MODE);
+  bDraftTimer = Config::Get(Config::GFX_DRAFT_TIMER);
+  bShowNetPlayPing = Config::Get(Config::GFX_SHOW_NETPLAY_PING);
+  bShowNetPlayMessages = Config::Get(Config::GFX_SHOW_NETPLAY_MESSAGES);
   bLogRenderTimeToFile = Config::Get(Config::GFX_LOG_RENDER_TIME_TO_FILE);
   bOverlayStats = Config::Get(Config::GFX_OVERLAY_STATS);
   bOverlayProjStats = Config::Get(Config::GFX_OVERLAY_PROJ_STATS);
@@ -179,6 +187,7 @@ void VideoConfig::Refresh()
   bEFBAccessDeferInvalidation = Config::Get(Config::GFX_HACK_EFB_DEFER_INVALIDATION);
   bBBoxEnable = Config::Get(Config::GFX_HACK_BBOX_ENABLE);
   bSkipEFBCopyToRam = Config::Get(Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM);
+  uSkipEFBCopyToRamClearByte = Config::Get(Config::GFX_HACK_SKIP_EFB_COPY_TO_RAM_CLEAR_BYTE);
   bSkipXFBCopyToRam = Config::Get(Config::GFX_HACK_SKIP_XFB_COPY_TO_RAM);
   bDisableCopyToVRAM = Config::Get(Config::GFX_HACK_DISABLE_COPY_TO_VRAM);
   bDeferEFBCopies = Config::Get(Config::GFX_HACK_DEFER_EFB_COPIES);
@@ -200,6 +209,7 @@ void VideoConfig::Refresh()
   bGraphicMods = Config::Get(Config::GFX_MODS_ENABLE);
 
   customDriverLibraryName = Config::Get(Config::GFX_DRIVER_LIB_NAME);
+  customDriverPackage = Config::Get(Config::GFX_DRIVER_PACKAGE);
 
   vertex_loader_type = Config::Get(Config::GFX_VERTEX_LOADER_TYPE);
 }
@@ -212,6 +222,19 @@ void VideoConfig::VerifyValidity()
 
   if (!Common::Contains(g_backend_info.AAModes, iMultisamples))
     iMultisamples = 1;
+
+  if (stereo_mode < StereoMode::Off || stereo_mode > StereoMode::Passive)
+  {
+    ERROR_LOG_FMT(VIDEO, "Invalid stereo mode: {}", std::to_underlying(stereo_mode));
+    stereo_mode = StereoMode::Off;
+  }
+
+  // Anaglyph and Passive were implemented by the legacy post-processing shader, which no longer
+  // exists. Their enumerators stay so old GFX.ini values keep parsing, but honouring one now just
+  // costs a second layer's worth of geometry and raster work (FramebufferManager returns 2 layers
+  // for any non-Off mode) to present a mono image, and no UI offers them. Treat them as Off.
+  if (stereo_mode == StereoMode::Anaglyph || stereo_mode == StereoMode::Passive)
+    stereo_mode = StereoMode::Off;
 
   if (stereo_mode != StereoMode::Off)
   {
@@ -305,6 +328,7 @@ void CheckForConfigChanges()
       g_ActiveConfig.graphics_mod_config ? g_ActiveConfig.graphics_mod_config->GetChangeCount() : 0;
   const bool old_graphics_mods_enabled = g_ActiveConfig.bGraphicMods;
   const AspectMode old_aspect_mode = g_ActiveConfig.aspect_mode;
+  const bool old_integer_scaling = g_ActiveConfig.bIntegerScaling;
   const AspectMode old_suggested_aspect_mode = g_ActiveConfig.suggested_aspect_mode;
   const bool old_widescreen_hack = g_ActiveConfig.bWidescreenHack;
   const auto old_post_processing_shader = g_ActiveConfig.sPostProcessingShader;
@@ -355,6 +379,8 @@ void CheckForConfigChanges()
     changed_bits |= CONFIG_CHANGE_BIT_TARGET_SIZE;
   if (old_aspect_mode != g_ActiveConfig.aspect_mode)
     changed_bits |= CONFIG_CHANGE_BIT_ASPECT_RATIO;
+  if (old_integer_scaling != g_ActiveConfig.bIntegerScaling)
+    changed_bits |= CONFIG_CHANGE_BIT_ASPECT_RATIO;
   if (old_suggested_aspect_mode != g_ActiveConfig.suggested_aspect_mode)
     changed_bits |= CONFIG_CHANGE_BIT_ASPECT_RATIO;
   if (old_widescreen_hack != g_ActiveConfig.bWidescreenHack)
@@ -390,7 +416,6 @@ void CheckForConfigChanges()
     OSD::AddMessage("Video config changed, reloading shaders.", OSD::Duration::NORMAL);
     g_gfx->WaitForGPUIdle();
     g_vertex_manager->InvalidatePipelineObject();
-    g_vertex_manager->NotifyCustomShaderCacheOfHostChange(new_host_config);
     g_shader_cache->SetHostConfig(new_host_config);
     g_shader_cache->Reload();
     g_framebuffer_manager->RecompileShaders();

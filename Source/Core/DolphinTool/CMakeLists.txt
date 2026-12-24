@@ -22,6 +22,7 @@ endif()
 
 target_link_libraries(dolphin-tool
 PRIVATE
+  core
   discio
   uicommon
   cpp-optparse
@@ -31,6 +32,16 @@ PRIVATE
 if(MSVC)
   # Add precompiled header
   target_link_libraries(dolphin-tool PRIVATE use_pch)
+endif()
+
+if(APPLE)
+  if(MACOS_CODE_SIGNING)
+    add_custom_command(TARGET dolphin-tool
+      POST_BUILD
+      COMMAND "${CMAKE_SOURCE_DIR}/Tools/mac-codesign.sh"
+      "${MACOS_CODE_SIGNING_IDENTITY}"
+      "$<TARGET_FILE:dolphin-tool>")
+  endif()
 endif()
 
 set(CPACK_PACKAGE_EXECUTABLES ${CPACK_PACKAGE_EXECUTABLES} dolphin-tool)

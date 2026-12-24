@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.onEach
 import org.dolphinemu.dolphinemu.activities.EmulationActivity
 import org.dolphinemu.dolphinemu.features.netplay.NetplayManager
 import org.dolphinemu.dolphinemu.features.netplay.model.NetplayViewModel
+import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
 import org.dolphinemu.dolphinemu.ui.main.ThemeProvider
 import org.dolphinemu.dolphinemu.ui.theme.DolphinTheme
+import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
 import org.dolphinemu.dolphinemu.utils.NetworkHelper
 import org.dolphinemu.dolphinemu.utils.ThemeHelper
 
@@ -58,6 +60,9 @@ class NetplayActivity : AppCompatActivity(), ThemeProvider {
                     onGameSelected = viewModel::changeGame,
                     gameFiles = viewModel.gameFiles.collectAsState().value,
                     notAllPlayersHaveGame = viewModel.notAllPlayersHaveGame,
+                    dualCoreWarning = viewModel.dualCoreWarning,
+                    onSetDualCoreEnabled = viewModel::setDualCoreEnabled,
+                    onSkipDualCoreWarning = viewModel::skipDualCoreWarning,
                     onConfirmStartGame = viewModel::confirmStartGame,
                     players = viewModel.players.collectAsState().value,
                     hostInputAuthorityEnabled = viewModel.hostInputAuthority.collectAsState().value,
@@ -65,11 +70,23 @@ class NetplayActivity : AppCompatActivity(), ThemeProvider {
                     onNetworkModeChanged = viewModel::setNetworkMode,
                     buffer = viewModel.buffer.collectAsState().value,
                     onBufferChanged = viewModel::setBuffer,
+                    playerBuffer = viewModel.playerBuffer.collectAsState().value,
+                    onPlayerBufferChanged = viewModel::setPlayerBuffer,
                     clientBuffer = viewModel.clientBuffer.collectAsState().value,
                     onClientBufferChanged = viewModel::setClientBuffer,
+                    spectatorMode = viewModel.spectatorMode.collectAsState().value,
+                    onSpectatorModeChanged = viewModel::setSpectatorMode,
+                    brawlMusicOff = viewModel.brawlMusicOff.collectAsState().value,
+                    onBrawlMusicOffChanged = viewModel::setBrawlMusicOff,
                     saveTransferProgress = viewModel.saveTransferProgress.collectAsState().value,
                     gameDigestProgress = viewModel.gameDigestProgress.collectAsState().value,
                     joinAddresses = viewModel.joinAddresses.collectAsState().value,
+                    controllerMapping = viewModel.controllerMapping.collectAsState().value,
+                    onGamecubePortChanged = viewModel::setGamecubePort,
+                    onWiiRemoteChanged = viewModel::setWiiRemote,
+                    onComputeGameDigest = viewModel::computeGameDigest,
+                    onComputeSDCardDigest = viewModel::computeSDCardDigest,
+                    onAbortGameDigest = viewModel::abortGameDigest,
                 )
             }
         }
@@ -83,6 +100,13 @@ class NetplayActivity : AppCompatActivity(), ThemeProvider {
     override fun onResume() {
         ThemeHelper.setCorrectTheme(this)
         super.onResume()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && DirectoryInitialization.areDolphinDirectoriesReady()) {
+            NativeConfig.save(NativeConfig.LAYER_BASE)
+        }
     }
 
     companion object {

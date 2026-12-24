@@ -1,6 +1,8 @@
 add_library(core
   AchievementManager.cpp
   AchievementManager.h
+  AchievementSubmissionQueue.cpp
+  AchievementSubmissionQueue.h
   ActionReplay.cpp
   ActionReplay.h
   ARDecrypt.cpp
@@ -226,6 +228,8 @@ add_library(core
   HW/GCKeyboard.h
   HW/GCKeyboardEmu.cpp
   HW/GCKeyboardEmu.h
+  HW/GCMemcard/CloudSync.cpp
+  HW/GCMemcard/CloudSync.h
   HW/GCMemcard/GCIFile.cpp
   HW/GCMemcard/GCIFile.h
   HW/GCMemcard/GCMemcard.cpp
@@ -237,6 +241,8 @@ add_library(core
   HW/GCMemcard/GCMemcardRaw.h
   HW/GCMemcard/GCMemcardUtils.cpp
   HW/GCMemcard/GCMemcardUtils.h
+  HW/GCMemcard/RcloneUtils.cpp
+  HW/GCMemcard/RcloneUtils.h
   HW/GCPad.cpp
   HW/GCPad.h
   HW/GCPadEmu.cpp
@@ -454,8 +460,6 @@ add_library(core
   IOS/USB/Common.h
   IOS/USB/Emulated/Infinity.cpp
   IOS/USB/Emulated/Infinity.h
-  IOS/USB/Emulated/Microphone.cpp
-  IOS/USB/Emulated/Microphone.h
   IOS/USB/Emulated/Skylanders/Skylander.cpp
   IOS/USB/Emulated/Skylanders/Skylander.h
   IOS/USB/Emulated/Skylanders/SkylanderCrypto.cpp
@@ -494,8 +498,19 @@ add_library(core
   IOS/WFS/WFSI.h
   IOS/WFS/WFSSRV.cpp
   IOS/WFS/WFSSRV.h
+  TrackerAdr.h
   LibusbUtils.cpp
   LibusbUtils.h
+  MSB_StatTracker.cpp
+  MSB_StatTracker.h
+  MSB_GenerateQuickMatchSetupGeckoCode.cpp
+  MSB_GenerateQuickMatchSetupGeckoCode.h
+  MSB_HUDStateLoader.cpp
+  MSB_HUDStateLoader.h
+  LocalPlayers.cpp
+  LocalPlayers.h
+  LocalPlayersConfig.cpp
+  LocalPlayersConfig.h
   MemTools.cpp
   MemTools.h
   Movie.cpp
@@ -586,20 +601,59 @@ add_library(core
   WC24PatchEngine.h
   WiiForwarder.cpp
   WiiForwarder.h
+  WiiBanner.cpp
+  WiiBanner.h
+  WiiMenuBannerHeap.cpp
+  WiiMenuBannerHeap.h
   WiiRoot.cpp
   WiiRoot.h
   WiiUtils.cpp
   WiiUtils.h
+  PrimeHack/AddressDB.cpp
+  PrimeHack/AddressDBInit.cpp
+  PrimeHack/EmuVariableManager.cpp
+  PrimeHack/ElfModLoaderInterface.cpp
+  PrimeHack/ElfModLoaderInterface.h
+  PrimeHack/GuestAllocator.cpp
+  PrimeHack/GuestAllocator.h
+  PrimeHack/HackConfig.cpp
+  PrimeHack/HackManager.cpp
+  PrimeHack/Mods/AllDoorAnyBeam.h
+  PrimeHack/Mods/AutoConvertFriendVouchers.cpp
+  PrimeHack/Mods/AutoEFB.cpp
+  PrimeHack/Mods/AutoFogToggleMP3.cpp
+  PrimeHack/Mods/AutoFogToggleMP3.h
+  PrimeHack/Mods/BloomIntensityMP3.cpp
+  PrimeHack/Mods/ContextSensitiveControls.cpp
+  PrimeHack/Mods/CutBeamFxMP1.cpp
+  PrimeHack/Mods/DisableBloom.h
+  PrimeHack/Mods/DisableHudMemoPopup.cpp
+  PrimeHack/Mods/ElfModLoader.cpp
+  PrimeHack/Mods/FpsControls.cpp
+  PrimeHack/Mods/FriendVouchers.h
+  PrimeHack/Mods/Invulnerability.h
+  PrimeHack/Mods/MapController.cpp
+  PrimeHack/Mods/Noclip.cpp
+  PrimeHack/Mods/PortalSkipMP2.cpp
+  PrimeHack/Mods/SkipCutscene.h
+  PrimeHack/Mods/SpringballButton.cpp
+  PrimeHack/Mods/STRGPatch.cpp
+  PrimeHack/Mods/ViewModifier.cpp
+  PrimeHack/PrimeMod.cpp
+  PrimeHack/PrimeUtils.cpp
+  PrimeHack/PrimeUtils.h
+  PrimeHack/Quaternion.cpp
+  PrimeHack/Transform.cpp
 )
 
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
   COMMAND ${CMAKE_COMMAND}
-          -DJSON_FILE=${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+          -DJSON_FILE=${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
           -DTEMPLATE_FILE=${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
           -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/AchievementApprovedHash.h
-          -P ${CMAKE_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
-  DEPENDS ${CMAKE_SOURCE_DIR}/Data/Sys/ApprovedInis.json
+          -P ${PROJECT_SOURCE_DIR}/CMake/GenerateAchievementHash.cmake
+  DEPENDS ${PROJECT_SOURCE_DIR}/Data/Sys/ApprovedInis.json
           ${CMAKE_CURRENT_SOURCE_DIR}/AchievementApprovedHash.h.in
   COMMENT "Generating AchievementApprovedHash.h"
 )
@@ -635,7 +689,6 @@ if(_M_X86_64)
     PowerPC/Jit64/Jit_SystemRegisters.cpp
     PowerPC/Jit64/JitAsm.cpp
     PowerPC/Jit64/JitAsm.h
-    PowerPC/Jit64/RegCache/CachedReg.h
     PowerPC/Jit64/RegCache/FPURegCache.cpp
     PowerPC/Jit64/RegCache/FPURegCache.h
     PowerPC/Jit64/RegCache/GPRRegCache.cpp
@@ -858,4 +911,13 @@ if(USE_RETRO_ACHIEVEMENTS)
   if(RC_CLIENT_SUPPORTS_RAINTEGRATION)
     target_compile_definitions(core PUBLIC -DRC_CLIENT_SUPPORTS_RAINTEGRATION)
   endif()
+endif()
+
+if(TARGET rclone_static)
+  if(WIN32 AND DOLPHIN_TARGET_ARCH MATCHES "^(ARM64|arm64|aarch64)$")
+    target_link_libraries(core PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rclone_static>")
+  else()
+    target_link_libraries(core PRIVATE rclone_static)
+  endif()
+  target_compile_definitions(core PRIVATE -DHAVE_STATIC_RCLONE=1)
 endif()

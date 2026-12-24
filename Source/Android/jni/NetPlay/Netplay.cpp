@@ -1,8 +1,11 @@
 // Copyright 2026 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <memory>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include <jni.h>
@@ -38,6 +41,30 @@ static NetPlay::NetPlayServer* GetServerPointer(JNIEnv* env, jobject obj)
       env->GetLongField(obj, IDCache::GetNetPlayServerPointer()));
 }
 
+static jintArray PadMappingArrayToJIntArray(JNIEnv* env, const NetPlay::PadMappingArray& mapping)
+{
+  const jsize size = static_cast<jsize>(mapping.size());
+  jintArray jmapping = env->NewIntArray(size);
+  std::array<jint, std::tuple_size_v<std::decay_t<decltype(mapping)>>> values;
+  for (size_t i = 0; i < mapping.size(); i++)
+    values[i] = static_cast<jint>(mapping[i]);
+  env->SetIntArrayRegion(jmapping, 0, size, values.data());
+  return jmapping;
+}
+
+static bool JIntArrayToPadMappingArray(JNIEnv* env, jintArray jmapping,
+                                       NetPlay::PadMappingArray* mapping)
+{
+  if (env->GetArrayLength(jmapping) != static_cast<jsize>(mapping->size()))
+    return false;
+
+  std::array<jint, std::tuple_size_v<std::decay_t<decltype(*mapping)>>> values;
+  env->GetIntArrayRegion(jmapping, 0, static_cast<jsize>(values.size()), values.data());
+  for (size_t i = 0; i < mapping->size(); i++)
+    (*mapping)[i] = static_cast<NetPlay::PlayerId>(values[i]);
+  return true;
+}
+
 extern "C" {
 
 JNIEXPORT void JNICALL
@@ -62,7 +89,15 @@ Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeAdjustClien
     JNIEnv* env, jobject obj, jint buffer)
 {
   if (auto* client = GetClientPointer(env, obj))
-    client->AdjustPadBufferSize(static_cast<u32>(buffer));
+    client->AdjustMinimumPadBufferSize(static_cast<u32>(buffer));
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeAdjustPlayerPadBufferSize(
+    JNIEnv* env, jobject obj, jint buffer)
+{
+  if (auto* client = GetClientPointer(env, obj))
+    client->AdjustPlayerPadBufferSize(static_cast<u32>(buffer));
 }
 
 JNIEXPORT void JNICALL
@@ -70,7 +105,20 @@ Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeAdjustServe
     JNIEnv* env, jobject obj, jint buffer)
 {
   if (auto* server = GetServerPointer(env, obj))
-    server->AdjustPadBufferSize(static_cast<u32>(buffer));
+    server->AdjustMinimumPadBufferSize(static_cast<u32>(buffer));
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeSetSpectator(
+    JNIEnv* env, jobject obj, jboolean enabled)
+{
+  if (auto* client = GetClientPointer(env, obj))
+  {
+    NetPlay::NetPacket packet;
+    packet << NetPlay::MessageID::PadSpectator;
+    packet << static_cast<bool>(enabled);
+    client->SendAsync(std::move(packet));
+  }
 }
 
 JNIEXPORT jlong JNICALL
@@ -158,7 +206,7 @@ Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeHost(JNIEnv
   const std::string network_mode = Config::Get(Config::NETPLAY_NETWORK_MODE);
   const bool host_input_authority = network_mode == "hostinputauthority" || network_mode == "golf";
   server->SetHostInputAuthority(host_input_authority);
-  server->AdjustPadBufferSize(Config::Get(Config::NETPLAY_BUFFER_SIZE));
+  server->AdjustMinimumPadBufferSize(Config::Get(Config::NETPLAY_MINIMUM_BUFFER_SIZE));
 
   return reinterpret_cast<jlong>(server.release());
 }
@@ -222,6 +270,82 @@ Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeReconnectTr
 {
   if (Common::g_TraversalClient)
     Common::g_TraversalClient->ReconnectToServer();
+}
+
+JNIEXPORT jintArray JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeGetPadMapping(JNIEnv* env,
+                                                                                   jobject obj)
+{
+  auto* server = GetServerPointer(env, obj);
+  if (!server)
+    return env->NewIntArray(0);
+
+  return PadMappingArrayToJIntArray(env, server->GetPadMapping());
+}
+
+JNIEXPORT jintArray JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeGetWiimoteMapping(JNIEnv* env,
+                                                                                       jobject obj)
+{
+  auto* server = GetServerPointer(env, obj);
+  if (!server)
+    return env->NewIntArray(0);
+
+  return PadMappingArrayToJIntArray(env, server->GetWiimoteMapping());
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeSetPadMapping(
+    JNIEnv* env, jobject obj, jintArray jmapping)
+{
+  auto* server = GetServerPointer(env, obj);
+  if (!server)
+    return;
+
+  NetPlay::PadMappingArray mapping = server->GetPadMapping();
+  if (JIntArrayToPadMappingArray(env, jmapping, &mapping))
+    server->SetPadMapping(mapping);
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeSetWiimoteMapping(
+    JNIEnv* env, jobject obj, jintArray jmapping)
+{
+  auto* server = GetServerPointer(env, obj);
+  if (!server)
+    return;
+
+  NetPlay::PadMappingArray mapping = server->GetWiimoteMapping();
+  if (JIntArrayToPadMappingArray(env, jmapping, &mapping))
+    server->SetWiimoteMapping(mapping);
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeComputeGameDigest(JNIEnv* env,
+                                                                                       jobject obj)
+{
+  auto* server = GetServerPointer(env, obj);
+  auto* ui = GetUICallbacksPointer(env, obj);
+  if (!server || !ui)
+    return;
+
+  server->ComputeGameDigest(ui->GetCurrentGameIdentifier());
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeComputeSDCardDigest(
+    JNIEnv* env, jobject obj)
+{
+  if (auto* server = GetServerPointer(env, obj))
+    server->ComputeGameDigest(NetPlay::NetPlayClient::GetSDCardIdentifier());
+}
+
+JNIEXPORT void JNICALL
+Java_org_dolphinemu_dolphinemu_features_netplay_NetplaySession_nativeAbortGameDigest(JNIEnv* env,
+                                                                                     jobject obj)
+{
+  if (auto* server = GetServerPointer(env, obj))
+    server->AbortGameDigest();
 }
 
 JNIEXPORT void JNICALL

@@ -3,24 +3,40 @@
 package org.dolphinemu.dolphinemu.features.settings.ui
 
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.text.InputType
 import android.text.TextUtils
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import android.widget.Toast
+import org.json.JSONObject
 import androidx.appcompat.app.AppCompatActivity
 import androidx.collection.ArraySet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.dolphinemu.dolphinemu.BuildConfig
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.UserDataActivity
 import org.dolphinemu.dolphinemu.features.input.model.ControlGroupEnabledSetting
+import org.dolphinemu.dolphinemu.features.update.AppUpdateManager
+import org.dolphinemu.dolphinemu.features.update.CheckResult
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingDoubleSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingIntSetting
@@ -32,53 +48,73 @@ import org.dolphinemu.dolphinemu.features.input.model.view.InputDeviceSetting
 import org.dolphinemu.dolphinemu.features.input.model.view.InputMappingControlSetting
 import org.dolphinemu.dolphinemu.features.input.ui.ProfileDialog
 import org.dolphinemu.dolphinemu.features.input.ui.ProfileDialogPresenter
-import org.dolphinemu.dolphinemu.features.settings.model.*
-import org.dolphinemu.dolphinemu.features.settings.model.view.*
+import org.dolphinemu.dolphinemu.features.settings.model.AbstractBooleanSetting
+import org.dolphinemu.dolphinemu.features.settings.model.AbstractIntSetting
+import org.dolphinemu.dolphinemu.features.settings.model.AchievementModel
 import org.dolphinemu.dolphinemu.features.settings.model.AchievementModel.logout
-import org.dolphinemu.dolphinemu.model.GpuDriverMetadata
+import org.dolphinemu.dolphinemu.features.settings.model.AdHocBooleanSetting
+import org.dolphinemu.dolphinemu.features.settings.model.AdHocStringSetting
+import org.dolphinemu.dolphinemu.features.settings.model.BooleanSetting
+import org.dolphinemu.dolphinemu.features.settings.model.FloatSetting
+import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
+import org.dolphinemu.dolphinemu.features.settings.model.NativeConfig
+import org.dolphinemu.dolphinemu.features.settings.model.PostProcessing
+import org.dolphinemu.dolphinemu.features.settings.model.ScaledIntSetting
+import org.dolphinemu.dolphinemu.features.settings.model.Settings
+import org.dolphinemu.dolphinemu.features.settings.model.StringSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.DateTimeChoiceSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.DirectoryPicker
+import org.dolphinemu.dolphinemu.features.settings.model.view.FilePicker
+import org.dolphinemu.dolphinemu.features.settings.model.view.FloatSliderSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.HeaderSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.HyperLinkHeaderSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.InputStringSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.IntSliderSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.InvertedSwitchSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.LogSwitchSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.PercentSliderSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.RunRunnable
+import org.dolphinemu.dolphinemu.features.settings.model.view.SettingsItem
+import org.dolphinemu.dolphinemu.features.settings.model.view.SettingsSearchResult
+import org.dolphinemu.dolphinemu.features.settings.model.view.SingleChoiceSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.SingleChoiceSettingDynamicDescriptions
+import org.dolphinemu.dolphinemu.features.settings.model.view.StringSingleChoiceSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.SubmenuSetting
+import org.dolphinemu.dolphinemu.features.settings.model.view.SwitchSetting
+import org.dolphinemu.dolphinemu.features.settings.ui.shaderparameters.ShaderParametersActivity
+import org.dolphinemu.dolphinemu.utils.BooleanSupplier
+import org.dolphinemu.dolphinemu.utils.DirectoryInitialization
+import org.dolphinemu.dolphinemu.utils.EGLHelper
+import org.dolphinemu.dolphinemu.utils.GpuDriverHelper
+import org.dolphinemu.dolphinemu.utils.GpuDriverInstallResult
+import org.dolphinemu.dolphinemu.utils.Log
+import org.dolphinemu.dolphinemu.utils.ThemeHelper
+import org.dolphinemu.dolphinemu.utils.ThreadUtil
+import org.dolphinemu.dolphinemu.utils.WiiUtils
+import java.util.Locale
 import org.dolphinemu.dolphinemu.utils.*
 import kotlin.collections.ArrayList
 import kotlin.math.ceil
 import kotlin.math.floor
 
 class SettingsFragmentPresenter(
-    private val fragmentView: SettingsFragmentView,
-    private val context: Context
+    private val fragmentView: SettingsFragmentView, private val context: Context
 ) {
     private lateinit var menuTag: MenuTag
     private var gameId: String? = null
 
     private var settingsList: ArrayList<SettingsItem>? = null
+    private var searchableSettings: List<SearchableSetting>? = null
+    private val searchIndexMutex = Mutex()
+    private var searchIndexGeneration = 0
     private var hasOldControllerSettings = false
-
-    private var serialPort1Type = 0
-    private var controllerNumber = 0
-    private var controllerType = 0
-
-    var gpuDriver: GpuDriverMetadata? = null
-    private val libNameSetting: StringSetting = StringSetting.GFX_DRIVER_LIB_NAME
+    private var menuExtras = Bundle()
+    private var shouldUpdateWarnings = true
 
     fun onCreate(menuTag: MenuTag, gameId: String?, extras: Bundle) {
         this.gameId = gameId
         this.menuTag = menuTag
-
-        if (menuTag.isGCPadMenu || menuTag.isWiimoteExtensionMenu) {
-            controllerNumber = menuTag.subType
-            controllerType = extras.getInt(ARG_CONTROLLER_TYPE)
-        } else if (menuTag.isWiimoteMenu || menuTag.isWiimoteSubmenu) {
-            controllerNumber = menuTag.subType
-        } else if (menuTag.isSerialPort1Menu) {
-            serialPort1Type = extras.getInt(ARG_SERIALPORT1_TYPE)
-        } else if (
-            menuTag == MenuTag.GRAPHICS
-            && this.gameId.isNullOrEmpty()
-            && NativeLibrary.IsUninitialized()
-            && GpuDriverHelper.supportsCustomDriverLoading()
-        ) {
-            this.gpuDriver =
-                GpuDriverHelper.getInstalledDriverMetadata()
-                    ?: GpuDriverHelper.getSystemDriverMetadata(context.applicationContext)
-        }
+        menuExtras = Bundle(extras)
     }
 
     fun onViewCreated(menuTag: MenuTag, settings: Settings?) {
@@ -103,85 +139,225 @@ class SettingsFragmentPresenter(
         }
 
     fun loadSettingsList() {
-        val sl = ArrayList<SettingsItem>()
-        when (menuTag) {
-            MenuTag.SETTINGS -> addTopLevelSettings(sl)
-            MenuTag.CONFIG -> addConfigSettings(sl)
-            MenuTag.CONFIG_GENERAL -> addGeneralSettings(sl)
-            MenuTag.CONFIG_INTERFACE -> addInterfaceSettings(sl)
-            MenuTag.CONFIG_AUDIO -> addAudioSettings(sl)
-            MenuTag.CONFIG_PATHS -> addPathsSettings(sl)
-            MenuTag.CONFIG_GAME_CUBE -> addGameCubeSettings(sl)
-            MenuTag.CONFIG_WII -> addWiiSettings(sl)
-            MenuTag.CONFIG_ACHIEVEMENTS -> addAchievementSettings(sl);
-            MenuTag.CONFIG_ADVANCED -> addAdvancedSettings(sl)
-            MenuTag.GRAPHICS -> addGraphicsSettings(sl)
-            MenuTag.CONFIG_SERIALPORT1 -> addSerialPortSubSettings(sl, serialPort1Type)
-            MenuTag.GCPAD_TYPE -> addGcPadSettings(sl)
-            MenuTag.WIIMOTE -> addWiimoteSettings(sl)
-            MenuTag.ENHANCEMENTS -> addEnhanceSettings(sl)
-            MenuTag.COLOR_CORRECTION -> addColorCorrectionSettings(sl)
-            MenuTag.STEREOSCOPY -> addStereoSettings(sl)
-            MenuTag.HACKS -> addHackSettings(sl)
-            MenuTag.STATISTICS -> addStatisticsSettings(sl)
-            MenuTag.ADVANCED_GRAPHICS -> addAdvancedGraphicsSettings(sl)
-            MenuTag.CONFIG_LOG -> addLogConfigurationSettings(sl)
-            MenuTag.DEBUG -> addDebugSettings(sl)
-            MenuTag.GCPAD_1,
-            MenuTag.GCPAD_2,
-            MenuTag.GCPAD_3,
-            MenuTag.GCPAD_4 -> addGcPadSubSettings(
-                sl,
-                controllerNumber,
-                controllerType
-            )
+        invalidateSearchIndex()
+        settingsList = tryBuildSettingsList(menuTag, menuExtras, true)
+            ?: throw UnsupportedOperationException("Unimplemented menu")
+        fragmentView.showSettingsList(settingsList!!)
+    }
 
-            MenuTag.WIIMOTE_1,
-            MenuTag.WIIMOTE_2,
-            MenuTag.WIIMOTE_3,
-            MenuTag.WIIMOTE_4 -> addWiimoteSubSettings(
-                sl,
-                controllerNumber
-            )
+    fun getSettingsList(): ArrayList<SettingsItem> = settingsList ?: arrayListOf()
 
-            MenuTag.WIIMOTE_EXTENSION_1,
-            MenuTag.WIIMOTE_EXTENSION_2,
-            MenuTag.WIIMOTE_EXTENSION_3,
-            MenuTag.WIIMOTE_EXTENSION_4 -> addExtensionTypeSettings(
-                sl,
-                controllerNumber,
-                controllerType
-            )
+    suspend fun prepareSearchIndex() {
+        getSearchIndex()
+    }
 
-            MenuTag.WIIMOTE_GENERAL_1,
-            MenuTag.WIIMOTE_GENERAL_2,
-            MenuTag.WIIMOTE_GENERAL_3,
-            MenuTag.WIIMOTE_GENERAL_4 -> addWiimoteGeneralSubSettings(
-                sl,
-                controllerNumber
-            )
-
-            MenuTag.WIIMOTE_MOTION_SIMULATION_1,
-            MenuTag.WIIMOTE_MOTION_SIMULATION_2,
-            MenuTag.WIIMOTE_MOTION_SIMULATION_3,
-            MenuTag.WIIMOTE_MOTION_SIMULATION_4 -> addWiimoteMotionSimulationSubSettings(
-                sl,
-                controllerNumber
-            )
-
-            MenuTag.WIIMOTE_MOTION_INPUT_1,
-            MenuTag.WIIMOTE_MOTION_INPUT_2,
-            MenuTag.WIIMOTE_MOTION_INPUT_3,
-            MenuTag.WIIMOTE_MOTION_INPUT_4 -> addWiimoteMotionInputSubSettings(
-                sl,
-                controllerNumber
-            )
-
-            else -> throw UnsupportedOperationException("Unimplemented menu")
+    suspend fun searchSettings(query: String): ArrayList<SettingsItem> {
+        val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+        if (normalizedQuery.isEmpty()) {
+            return getSettingsList()
         }
 
-        settingsList = sl
-        fragmentView.showSettingsList(settingsList!!)
+        val terms = normalizedQuery.split(Regex("\\s+"))
+        val index = getSearchIndex()
+        return withContext(Dispatchers.Default) {
+            index.asSequence()
+                .filter { setting -> terms.all(setting.normalizedSearchText::contains) }
+                .map { setting ->
+                    val score = when {
+                        setting.normalizedName == normalizedQuery -> 0
+                        setting.normalizedName.startsWith(normalizedQuery) -> 1
+                        terms.all(setting.normalizedName::contains) -> 2
+                        setting.normalizedCategory.contains(normalizedQuery) -> 3
+                        else -> 4
+                    }
+                    score to SettingsSearchResult(
+                        setting.name,
+                        setting.description,
+                        setting.menuTag,
+                        setting.position,
+                        setting.navigationExtras
+                    )
+                }
+                .sortedWith(compareBy<Pair<Int, SettingsSearchResult>> { it.first }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.second.name.toString() })
+                .mapTo(ArrayList()) { it.second }
+        }
+    }
+
+    private suspend fun getSearchIndex(): List<SearchableSetting> {
+        return searchIndexMutex.withLock {
+            searchableSettings?.let { return@withLock it }
+
+            val generation = searchIndexGeneration
+            val index = withContext(Dispatchers.IO) {
+                buildSearchIndex()
+            }
+            if (generation == searchIndexGeneration) {
+                searchableSettings = index
+            }
+            index
+        }
+    }
+
+    private suspend fun buildSearchIndex(): List<SearchableSetting> {
+        return getSearchableMenus().flatMap { searchableMenu ->
+            currentCoroutineContext().ensureActive()
+            searchableMenu.settings.withIndex().asSequence()
+                .filterNot { it.value is HeaderSetting || it.value is SubmenuSetting }
+                .map { indexedItem ->
+                    val item = indexedItem.value
+                    val name = item.name.toString()
+                    val description = item.description.toString()
+                    SearchableSetting(
+                        name = name,
+                        description = searchableMenu.category,
+                        menuTag = searchableMenu.menuTag,
+                        navigationExtras = searchableMenu.navigationExtras,
+                        position = indexedItem.index,
+                        normalizedName = name.lowercase(Locale.ROOT),
+                        normalizedCategory = searchableMenu.category.lowercase(Locale.ROOT),
+                        normalizedSearchText = "$name $description ${searchableMenu.category}".lowercase(
+                            Locale.ROOT
+                        )
+                    )
+                }.toList()
+        }
+    }
+
+    fun invalidateSearchIndex() {
+        searchableSettings = null
+        searchIndexGeneration++
+    }
+
+    private suspend fun getSearchableMenus(): List<SearchableMenu> {
+        val menus = mutableListOf<SearchableMenu>()
+        val visitedMenus = mutableSetOf<String>()
+
+        suspend fun visitMenu(
+            menuTag: MenuTag,
+            category: String,
+            navigationExtras: Bundle? = null,
+            actionValue: Int? = null
+        ) {
+            currentCoroutineContext().ensureActive()
+            if (!visitedMenus.add("$menuTag:$actionValue")) {
+                return
+            }
+
+            val items = tryBuildSettingsList(menuTag, navigationExtras ?: Bundle(), false) ?: return
+            if (menuTag != MenuTag.SETTINGS) {
+                menus += SearchableMenu(menuTag, category, navigationExtras, items)
+            }
+
+            suspend fun visitMenuAction(
+                childMenuTag: MenuTag?, selectedValue: Int, childCategory: String
+            ) {
+                if (childMenuTag != null && fragmentView.hasMenuTagActionForValue(
+                        childMenuTag, selectedValue
+                    )
+                ) {
+                    visitMenu(
+                        childMenuTag,
+                        childCategory,
+                        fragmentView.getMenuTagActionExtras(childMenuTag, selectedValue),
+                        selectedValue
+                    )
+                }
+            }
+
+            for (item in items) {
+                currentCoroutineContext().ensureActive()
+                val childCategory = if (category.isEmpty()) item.name.toString()
+                else context.getString(
+                    R.string.search_settings_category_path, category, item.name
+                )
+
+                when (item) {
+                    is SubmenuSetting -> visitMenu(item.menuKey, childCategory)
+                    is SingleChoiceSetting -> {
+                        visitMenuAction(item.menuTag, item.selectedValue, childCategory)
+                    }
+
+                    is StringSingleChoiceSetting -> {
+                        visitMenuAction(item.menuTag, item.selectedValueIndex, childCategory)
+                    }
+                }
+            }
+        }
+
+        visitMenu(MenuTag.SETTINGS, "")
+        return menus
+    }
+
+    private fun tryBuildSettingsList(
+        targetMenuTag: MenuTag, extras: Bundle, updateWarnings: Boolean
+    ): ArrayList<SettingsItem>? {
+        val sl = ArrayList<SettingsItem>()
+        var isSupportedMenu = true
+        val previousMenuTag = menuTag
+        val previousShouldUpdateWarnings = shouldUpdateWarnings
+        menuTag = targetMenuTag
+        shouldUpdateWarnings = updateWarnings
+        try {
+            when (targetMenuTag) {
+                MenuTag.SETTINGS -> addTopLevelSettings(sl)
+                MenuTag.CONFIG -> addConfigSettings(sl)
+                MenuTag.CONFIG_GENERAL -> addGeneralSettings(sl)
+                MenuTag.CONFIG_INTERFACE -> addInterfaceSettings(sl)
+                MenuTag.CONFIG_AUDIO -> addAudioSettings(sl)
+                MenuTag.CONFIG_PATHS -> addPathsSettings(sl)
+                MenuTag.CONFIG_GAME_CUBE -> addGameCubeSettings(sl)
+                MenuTag.CONFIG_CLOUDSYNC -> addCloudSyncSettings(sl)
+                MenuTag.CONFIG_WII -> addWiiSettings(sl)
+                MenuTag.CONFIG_ACHIEVEMENTS -> addAchievementSettings(sl)
+                MenuTag.CONFIG_ADVANCED -> addAdvancedSettings(sl)
+                MenuTag.GRAPHICS -> addGraphicsSettings(sl)
+                MenuTag.CONFIG_SERIALPORT1 -> addSerialPortSubSettings(
+                    sl, extras.getInt(ARG_SERIALPORT1_TYPE)
+                )
+
+                MenuTag.GCPAD_TYPE -> addGcPadSettings(sl)
+                MenuTag.HOTKEYS -> addHotkeySettings(sl)
+                MenuTag.WIIMOTE -> addWiimoteSettings(sl)
+                MenuTag.ENHANCEMENTS -> addEnhanceSettings(sl)
+                MenuTag.COLOR_CORRECTION -> addColorCorrectionSettings(sl)
+                MenuTag.STEREOSCOPY -> addStereoSettings(sl)
+                MenuTag.HACKS -> addHackSettings(sl)
+                MenuTag.STATISTICS -> addStatisticsSettings(sl)
+                MenuTag.ADVANCED_GRAPHICS -> addAdvancedGraphicsSettings(sl)
+                MenuTag.GPU_DRIVERS -> addGpuDriverSettings(sl)
+                MenuTag.CONFIG_LOG -> addLogConfigurationSettings(sl)
+                MenuTag.DEBUG -> addDebugSettings(sl)
+                MenuTag.GCPAD_1, MenuTag.GCPAD_2, MenuTag.GCPAD_3, MenuTag.GCPAD_4 -> addGcPadSubSettings(
+                    sl, targetMenuTag.subType, extras.getInt(ARG_CONTROLLER_TYPE)
+                )
+
+                MenuTag.WIIMOTE_1, MenuTag.WIIMOTE_2, MenuTag.WIIMOTE_3, MenuTag.WIIMOTE_4 -> addWiimoteSubSettings(
+                    sl, targetMenuTag.subType
+                )
+
+                MenuTag.WIIMOTE_EXTENSION_1, MenuTag.WIIMOTE_EXTENSION_2, MenuTag.WIIMOTE_EXTENSION_3, MenuTag.WIIMOTE_EXTENSION_4 -> addExtensionTypeSettings(
+                    sl, targetMenuTag.subType, extras.getInt(ARG_CONTROLLER_TYPE)
+                )
+
+                MenuTag.WIIMOTE_GENERAL_1, MenuTag.WIIMOTE_GENERAL_2, MenuTag.WIIMOTE_GENERAL_3, MenuTag.WIIMOTE_GENERAL_4 -> addWiimoteGeneralSubSettings(
+                    sl, targetMenuTag.subType
+                )
+
+                MenuTag.WIIMOTE_MOTION_SIMULATION_1, MenuTag.WIIMOTE_MOTION_SIMULATION_2, MenuTag.WIIMOTE_MOTION_SIMULATION_3, MenuTag.WIIMOTE_MOTION_SIMULATION_4 -> addWiimoteMotionSimulationSubSettings(
+                    sl, targetMenuTag.subType
+                )
+
+                MenuTag.WIIMOTE_MOTION_INPUT_1, MenuTag.WIIMOTE_MOTION_INPUT_2, MenuTag.WIIMOTE_MOTION_INPUT_3, MenuTag.WIIMOTE_MOTION_INPUT_4 -> addWiimoteMotionInputSubSettings(
+                    sl, targetMenuTag.subType
+                )
+
+                else -> isSupportedMenu = false
+            }
+        } finally {
+            menuTag = previousMenuTag
+            shouldUpdateWarnings = previousShouldUpdateWarnings
+        }
+        return if (isSupportedMenu) sl else null
     }
 
     private fun addTopLevelSettings(sl: ArrayList<SettingsItem>) {
@@ -193,6 +369,11 @@ class SettingsFragmentPresenter(
             sl.add(SubmenuSetting(context, R.string.wiimote_settings, MenuTag.WIIMOTE))
         }
 
+        // Hotkeys live in Hotkeys.ini and are global, so there is nothing to edit per game.
+        if (gameId.isNullOrEmpty()) {
+            sl.add(SubmenuSetting(context, R.string.hotkey_settings, MenuTag.HOTKEYS))
+        }
+
         sl.add(HeaderSetting(context, R.string.setting_clear_info, 0))
     }
 
@@ -202,15 +383,16 @@ class SettingsFragmentPresenter(
         sl.add(SubmenuSetting(context, R.string.audio_submenu, MenuTag.CONFIG_AUDIO))
         sl.add(SubmenuSetting(context, R.string.paths_submenu, MenuTag.CONFIG_PATHS))
         sl.add(SubmenuSetting(context, R.string.gamecube_submenu, MenuTag.CONFIG_GAME_CUBE))
+        sl.add(SubmenuSetting(context, R.string.cloud_saves_submenu, MenuTag.CONFIG_CLOUDSYNC))
         sl.add(SubmenuSetting(context, R.string.wii_submenu, MenuTag.CONFIG_WII))
         sl.add(SubmenuSetting(context, R.string.achievements_submenu, MenuTag.CONFIG_ACHIEVEMENTS))
         sl.add(SubmenuSetting(context, R.string.advanced_submenu, MenuTag.CONFIG_ADVANCED))
         sl.add(SubmenuSetting(context, R.string.log_submenu, MenuTag.CONFIG_LOG))
         sl.add(SubmenuSetting(context, R.string.debug_submenu, MenuTag.DEBUG))
         sl.add(
-            RunRunnable(context, R.string.user_data_submenu, 0, 0, 0, false)
-            { UserDataActivity.launch(context) }
-        )
+            RunRunnable(
+                context, R.string.user_data_submenu, 0, 0, 0, false
+            ) { UserDataActivity.launch(context) })
     }
 
     /**
@@ -299,10 +481,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_ENABLE_CHEATS,
-                R.string.enable_cheats,
-                0
+                context, BooleanSetting.MAIN_ENABLE_CHEATS, R.string.enable_cheats, 0
             )
         )
         sl.add(
@@ -315,10 +494,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_AUTO_DISC_CHANGE,
-                R.string.auto_disc_change,
-                0
+                context, BooleanSetting.MAIN_AUTO_DISC_CHANGE, R.string.auto_disc_change, 0
             )
         )
         sl.add(
@@ -346,10 +522,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_ANALYTICS_ENABLED,
-                R.string.analytics,
-                0
+                context, BooleanSetting.MAIN_ANALYTICS_ENABLED, R.string.analytics, 0
             )
         )
         sl.add(
@@ -360,8 +533,7 @@ class SettingsFragmentPresenter(
                 R.string.analytics_new_id_confirmation,
                 0,
                 true
-            ) { NativeLibrary.GenerateNewStatisticsId() }
-        )
+            ) { NativeLibrary.GenerateNewStatisticsId() })
         sl.add(
             SwitchSetting(
                 context,
@@ -373,11 +545,20 @@ class SettingsFragmentPresenter(
     }
 
     private fun addInterfaceSettings(sl: ArrayList<SettingsItem>) {
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.MAIN_COLLAPSE_MULTI_DISC_GAMES,
+                R.string.collapse_multi_disc_games,
+                R.string.collapse_multi_disc_games_description
+            )
+        )
         // Hide the orientation setting if the device only supports one orientation. Old devices which
         // support both portrait and landscape may report support for neither, so we use ==, not &&.
         val packageManager = context.packageManager
-        if (packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) ==
-            packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_LANDSCAPE)
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) == packageManager.hasSystemFeature(
+                PackageManager.FEATURE_SCREEN_LANDSCAPE
+            )
         ) {
             sl.add(
                 SingleChoiceSetting(
@@ -446,8 +627,7 @@ class SettingsFragmentPresenter(
             override fun setInt(settings: Settings, newValue: Int) {
                 IntSetting.MAIN_INTERFACE_THEME.setInt(settings, newValue)
                 ThemeHelper.saveTheme(
-                    (fragmentView.fragmentActivity as AppCompatActivity),
-                    newValue
+                    (fragmentView.fragmentActivity as AppCompatActivity), newValue
                 )
             }
         }
@@ -495,8 +675,7 @@ class SettingsFragmentPresenter(
             override fun setInt(settings: Settings, newValue: Int) {
                 IntSetting.MAIN_INTERFACE_THEME_MODE.setInt(settings, newValue)
                 ThemeHelper.saveThemeMode(
-                    (fragmentView.fragmentActivity as AppCompatActivity),
-                    newValue
+                    (fragmentView.fragmentActivity as AppCompatActivity), newValue
                 )
             }
         }
@@ -529,8 +708,7 @@ class SettingsFragmentPresenter(
             override fun setBoolean(settings: Settings, newValue: Boolean) {
                 BooleanSetting.MAIN_USE_BLACK_BACKGROUNDS.setBoolean(settings, newValue)
                 ThemeHelper.saveBackgroundSetting(
-                    (fragmentView.fragmentActivity as AppCompatActivity),
-                    newValue
+                    (fragmentView.fragmentActivity as AppCompatActivity), newValue
                 )
             }
         }
@@ -543,6 +721,65 @@ class SettingsFragmentPresenter(
                 R.string.use_black_backgrounds_description
             )
         )
+
+        if (BuildConfig.CAN_SELF_UPDATE && TextUtils.isEmpty(gameId)) {
+            val updateManager = AppUpdateManager.getInstance(context)
+            val autoUpdateSetting = object : AbstractBooleanSetting {
+                override val isOverridden: Boolean = false
+                override val isRuntimeEditable: Boolean = true
+                override fun delete(settings: Settings): Boolean {
+                    updateManager.prefs.setAutoCheckEnabled(true)
+                    return true
+                }
+
+                override val boolean: Boolean
+                    get() = updateManager.prefs.isAutoCheckEnabled()
+
+                override fun setBoolean(settings: Settings, newValue: Boolean) {
+                    updateManager.prefs.setAutoCheckEnabled(newValue)
+                }
+            }
+            sl.add(HeaderSetting(context, R.string.app_updates_header, 0))
+            sl.add(
+                SwitchSetting(
+                    context,
+                    autoUpdateSetting,
+                    R.string.app_updates_check_at_startup,
+                    R.string.app_updates_check_at_startup_description
+                )
+            )
+            sl.add(
+                RunRunnable(
+                    context,
+                    R.string.app_updates_check_now,
+                    R.string.app_updates_check_now_description,
+                    0,
+                    0,
+                    false
+                ) {
+                    val appContext = context.applicationContext
+                    Toast.makeText(appContext, R.string.app_updates_checking, Toast.LENGTH_SHORT)
+                        .show()
+                    updateManager.checkNow { result ->
+                        val msg = when (result) {
+                            is CheckResult.Newer -> appContext.getString(
+                                R.string.app_updates_found,
+                                result.release.tagName
+                            )
+                            CheckResult.UpToDate ->
+                                appContext.getString(R.string.app_updates_up_to_date)
+                            CheckResult.NoAndroidBuild ->
+                                appContext.getString(R.string.app_updates_no_apk)
+                            CheckResult.NoRelease,
+                            CheckResult.Unreachable,
+                            is CheckResult.Unreadable ->
+                                appContext.getString(R.string.app_updates_unreachable)
+                        }
+                        Toast.makeText(appContext, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            )
+        }
     }
 
     private fun addAudioSettings(sl: ArrayList<SettingsItem>) {
@@ -579,17 +816,16 @@ class SettingsFragmentPresenter(
             }
 
             override val isOverridden: Boolean
-                get() = BooleanSetting.MAIN_DSP_HLE.isOverridden ||
-                        BooleanSetting.MAIN_DSP_JIT.isOverridden
+                get() = BooleanSetting.MAIN_DSP_HLE.isOverridden || BooleanSetting.MAIN_DSP_JIT.isOverridden
 
             override val isRuntimeEditable: Boolean
-                get() = BooleanSetting.MAIN_DSP_HLE.isRuntimeEditable &&
-                        BooleanSetting.MAIN_DSP_JIT.isRuntimeEditable
+                get() = BooleanSetting.MAIN_DSP_HLE.isRuntimeEditable && BooleanSetting.MAIN_DSP_JIT.isRuntimeEditable
 
             override fun delete(settings: Settings): Boolean {
                 // Not short circuiting
-                return BooleanSetting.MAIN_DSP_HLE.delete(settings) and
-                        BooleanSetting.MAIN_DSP_JIT.delete(settings)
+                return BooleanSetting.MAIN_DSP_HLE.delete(settings) and BooleanSetting.MAIN_DSP_JIT.delete(
+                    settings
+                )
             }
         }
 
@@ -644,14 +880,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             IntSliderSetting(
-                context,
-                IntSetting.MAIN_AUDIO_VOLUME,
-                R.string.audio_volume,
-                0,
-                0,
-                100,
-                "%",
-                1
+                context, IntSetting.MAIN_AUDIO_VOLUME, R.string.audio_volume, 0, 0, 100, "%", 1
             )
         )
     }
@@ -659,10 +888,7 @@ class SettingsFragmentPresenter(
     private fun addPathsSettings(sl: ArrayList<SettingsItem>) {
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_RECURSIVE_ISO_PATHS,
-                R.string.search_subfolders,
-                0
+                context, BooleanSetting.MAIN_RECURSIVE_ISO_PATHS, R.string.search_subfolders, 0
             )
         )
         sl.add(
@@ -814,6 +1040,179 @@ class SettingsFragmentPresenter(
         )
     }
 
+    private fun addCloudSyncSettings(sl: ArrayList<SettingsItem>) {
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.MAIN_CLOUDSYNC_ENABLED,
+                R.string.enable_cloud_sync,
+                R.string.enable_cloud_sync_description
+            )
+        )
+        sl.add(
+            InputStringSetting(
+                context,
+                StringSetting.MAIN_CLOUDSYNC_REMOTE,
+                R.string.cloud_sync_remote,
+                R.string.cloud_sync_remote_description
+            )
+        )
+        sl.add(
+            InputStringSetting(
+                context,
+                StringSetting.MAIN_CLOUDSYNC_REMOTE_FOLDER,
+                R.string.cloud_sync_remote_folder,
+                R.string.cloud_sync_remote_folder_description
+            )
+        )
+        sl.add(
+            InputStringSetting(
+                context,
+                StringSetting.MAIN_CLOUDSYNC_CONFIG_FILE,
+                R.string.cloud_sync_config_file,
+                R.string.cloud_sync_config_file_description
+            )
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_test_connection,
+                R.string.cloud_sync_test_connection_description,
+                0,
+                0,
+                false
+            ) {
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.ifBlank { "Dropbox" }
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.cloud_sync_testing,
+                    0,
+                    {
+                        val err = NativeLibrary.TestRcloneRemote(remote)
+                        if (err.isEmpty()) context.getString(R.string.cloud_sync_connected) else err
+                    }
+                )
+            }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_reconnect,
+                R.string.cloud_sync_reconnect_description,
+                0,
+                0,
+                false
+            ) {
+                val remote = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.ifBlank { "Dropbox" }
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.cloud_sync_reconnecting,
+                    0,
+                    {
+                        val err = NativeLibrary.ReconnectRcloneRemote(remote)
+                        if (err.isEmpty()) context.getString(R.string.cloud_sync_reconnected) else err
+                    }
+                )
+            }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.cloud_sync_edit_remote,
+                R.string.cloud_sync_edit_remote_description,
+                0,
+                0,
+                false
+            ) {
+                showEditCloudRemoteDialog()
+            }
+        )
+    }
+
+    private fun showEditCloudRemoteDialog() {
+        val activity = fragmentView.fragmentActivity
+        val oldName = StringSetting.MAIN_CLOUDSYNC_REMOTE.string.trim()
+        if (oldName.isEmpty()) {
+            Toast.makeText(activity, R.string.cloud_sync_remote, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val rawJson = NativeLibrary.GetRcloneRemoteConfig(oldName)
+        var initialType = ""
+        val linesBuilder = StringBuilder()
+        if (rawJson.isNotEmpty()) {
+            try {
+                val obj = JSONObject(rawJson)
+                initialType = obj.optString("type", "")
+                val opts = obj.optJSONObject("options")
+                if (opts != null) {
+                    val keys = opts.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        linesBuilder.append(k).append(" = ").append(opts.optString(k, "")).append('\n')
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * activity.resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val nameLabel = TextView(activity).apply { text = "Remote Name" }
+        val nameEdit = EditText(activity).apply { setText(oldName) }
+        val typeLabel = TextView(activity).apply { text = "Provider Type (e.g. drive, dropbox, s3)" }
+        val typeEdit = EditText(activity).apply { setText(initialType) }
+        val optsLabel = TextView(activity).apply { text = "Options (key = value per line)" }
+        val optsEdit = EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 5
+            setText(linesBuilder.toString().trimEnd())
+        }
+        container.addView(nameLabel)
+        container.addView(nameEdit)
+        container.addView(typeLabel)
+        container.addView(typeEdit)
+        container.addView(optsLabel)
+        container.addView(optsEdit)
+
+        val scroll = ScrollView(activity).apply { addView(container) }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.getString(R.string.cloud_sync_edit_remote) + ": $oldName")
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val newName = nameEdit.text.toString().trim()
+                val newType = typeEdit.text.toString().trim()
+                val jsonOpts = JSONObject()
+                optsEdit.text.toString().lineSequence().forEach { line ->
+                    val idx = line.indexOf('=')
+                    if (idx > 0) {
+                        val k = line.substring(0, idx).trim()
+                        val v = line.substring(idx + 1).trim()
+                        if (k.isNotEmpty() && k != "type") {
+                            jsonOpts.put(k, v)
+                        }
+                    }
+                }
+                if (NativeLibrary.SaveRcloneRemoteConfig(oldName, newName, newType, jsonOpts.toString())) {
+                    StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, newName)
+                    fragmentView.onSettingChanged()
+                    loadSettingsList()
+                }
+            }
+            .setNeutralButton(R.string.cloud_sync_delete_remote) { _, _ ->
+                if (NativeLibrary.DeleteRcloneRemote(oldName)) {
+                    StringSetting.MAIN_CLOUDSYNC_REMOTE.setString(settings!!, "")
+                    fragmentView.onSettingChanged()
+                    loadSettingsList()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun addWiiSettings(sl: ArrayList<SettingsItem>) {
         sl.add(HeaderSetting(context, R.string.wii_misc_settings, 0))
         sl.add(
@@ -880,10 +1279,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_ALLOW_SD_WRITES,
-                R.string.wii_sd_card_allow_writes,
-                0
+                context, BooleanSetting.MAIN_ALLOW_SD_WRITES, R.string.wii_sd_card_allow_writes, 0
             )
         )
         sl.add(
@@ -925,8 +1321,7 @@ class SettingsFragmentPresenter(
                 R.string.wii_sd_card_folder_to_file_confirmation,
                 0,
                 false
-            ) { convertOnThread { WiiUtils.syncSdFolderToSdImage() } }
-        )
+            ) { convertOnThread { WiiUtils.syncSdFolderToSdImage() } })
         sl.add(
             RunRunnable(
                 context,
@@ -935,16 +1330,42 @@ class SettingsFragmentPresenter(
                 R.string.wii_sd_card_file_to_folder_confirmation,
                 0,
                 false
-            ) { convertOnThread { WiiUtils.syncSdImageToSdFolder() } }
+            ) { convertOnThread { WiiUtils.syncSdImageToSdFolder() } })
+
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.MAIN_WII_FORWARDER_AUTO_SYNC,
+                R.string.wii_forwarder_auto_sync,
+                R.string.wii_forwarder_auto_sync_description
+            )
         )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.wii_repair_channels,
+                R.string.wii_repair_channels_description,
+                R.string.wii_repair_channels_confirmation,
+                0,
+                true
+            ) {
+                ThreadUtil.runOnThreadAndShowResult(
+                    fragmentView.fragmentActivity,
+                    R.string.wii_repair_channels_running,
+                    0,
+                    {
+                        context.resources.getString(
+                            if (WiiUtils.repairChannels()) R.string.wii_repair_channels_success
+                            else R.string.wii_repair_channels_failure
+                        )
+                    }
+                )
+            })
 
         sl.add(HeaderSetting(context, R.string.wii_wiimote_settings, 0))
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.SYSCONF_WIIMOTE_MOTOR,
-                R.string.wiimote_rumble,
-                0
+                context, BooleanSetting.SYSCONF_WIIMOTE_MOTOR, R.string.wiimote_rumble, 0
             )
         )
         sl.add(
@@ -1017,18 +1438,12 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_EMULATE_WII_SPEAK,
-                R.string.emulate_wii_speak,
-                0
+                context, BooleanSetting.MAIN_EMULATE_WII_SPEAK, R.string.emulate_wii_speak, 0
             )
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_WII_SPEAK_MUTED,
-                R.string.mute_wii_speak,
-                0
+                context, BooleanSetting.MAIN_WII_SPEAK_MUTED, R.string.mute_wii_speak, 0
             )
         )
     }
@@ -1040,10 +1455,8 @@ class SettingsFragmentPresenter(
 
             override fun setBoolean(settings: Settings, newValue: Boolean) {
                 BooleanSetting.ACHIEVEMENTS_ENABLED.setBoolean(settings, newValue)
-                if (newValue)
-                    AchievementModel.init()
-                else
-                    AchievementModel.shutdown()
+                if (newValue) AchievementModel.init()
+                else AchievementModel.shutdown()
                 loadSettingsList()
             }
 
@@ -1063,38 +1476,25 @@ class SettingsFragmentPresenter(
 
         sl.add(
             SwitchSetting(
-                context,
-                achievementsEnabledSetting,
-                R.string.achievements_enabled,
-                0
+                context, achievementsEnabledSetting, R.string.achievements_enabled, 0
             )
         )
         if (BooleanSetting.ACHIEVEMENTS_ENABLED.boolean) {
             if (StringSetting.ACHIEVEMENTS_API_TOKEN.string == "") {
                 sl.add(
                     RunRunnable(
-                        context,
-                        R.string.achievements_login,
-                        0,
-                        0,
-                        0,
-                        false
+                        context, R.string.achievements_login, 0, 0, 0, false
                     ) {
-                      fragmentView.showDialogFragment(LoginDialog(this))
-                      loadSettingsList()
+                        fragmentView.showDialogFragment(LoginDialog(this))
+                        loadSettingsList()
                     })
             } else {
                 sl.add(
                     RunRunnable(
-                        context,
-                        R.string.achievements_logout,
-                        0,
-                        0,
-                        0,
-                        false
+                        context, R.string.achievements_logout, 0, 0, 0, false
                     ) {
-                      logout()
-                      loadSettingsList()
+                        logout()
+                        loadSettingsList()
                     })
             }
             sl.add(
@@ -1153,6 +1553,31 @@ class SettingsFragmentPresenter(
                     0
                 )
             )
+            sl.add(
+                SwitchSetting(
+                    context,
+                    BooleanSetting.ACHIEVEMENTS_SOUND_ENABLED,
+                    R.string.achievements_sound_enabled,
+                    0
+                )
+            )
+            val pendingSubmissions = AchievementModel.getDeferredSubmissionCount()
+            var offlineQueueDescription: CharSequence =
+                context.getString(R.string.achievements_offline_queue_enabled_description)
+            if (pendingSubmissions > 0) {
+                offlineQueueDescription = context.getString(
+                    R.string.achievements_offline_queue_pending,
+                    offlineQueueDescription,
+                    pendingSubmissions
+                )
+            }
+            sl.add(
+                SwitchSetting(
+                    BooleanSetting.ACHIEVEMENTS_OFFLINE_QUEUE_ENABLED,
+                    context.getString(R.string.achievements_offline_queue_enabled),
+                    offlineQueueDescription
+                )
+            )
         }
     }
 
@@ -1190,17 +1615,16 @@ class SettingsFragmentPresenter(
             }
 
             override val isOverridden: Boolean
-                get() = BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.isOverridden ||
-                        BooleanSetting.MAIN_SYNC_GPU.isOverridden
+                get() = BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.isOverridden || BooleanSetting.MAIN_SYNC_GPU.isOverridden
 
             override val isRuntimeEditable: Boolean
-                get() = BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.isRuntimeEditable &&
-                        BooleanSetting.MAIN_SYNC_GPU.isRuntimeEditable
+                get() = BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.isRuntimeEditable && BooleanSetting.MAIN_SYNC_GPU.isRuntimeEditable
 
             override fun delete(settings: Settings): Boolean {
                 // Not short circuiting
-                return BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.delete(settings) and
-                        BooleanSetting.MAIN_SYNC_GPU.delete(settings)
+                return BooleanSetting.MAIN_SYNC_ON_SKIP_IDLE.delete(settings) and BooleanSetting.MAIN_SYNC_GPU.delete(
+                    settings
+                )
             }
         }
 
@@ -1321,26 +1745,12 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             IntSliderSetting(
-                context,
-                mem1Size,
-                R.string.main_mem1_size,
-                0,
-                24,
-                64,
-                "MB",
-                1
+                context, mem1Size, R.string.main_mem1_size, 0, 24, 64, "MB", 1
             )
         )
         sl.add(
             IntSliderSetting(
-                context,
-                mem2Size,
-                R.string.main_mem2_size,
-                0,
-                64,
-                128,
-                "MB",
-                1
+                context, mem2Size, R.string.main_mem2_size, 0, 64, 256, "MB", 1
             )
         )
 
@@ -1367,10 +1777,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             DateTimeChoiceSetting(
-                context,
-                StringSetting.MAIN_CUSTOM_RTC_VALUE,
-                R.string.set_custom_rtc,
-                0
+                context, StringSetting.MAIN_CUSTOM_RTC_VALUE, R.string.set_custom_rtc, 0
             )
         )
 
@@ -1594,46 +2001,41 @@ class SettingsFragmentPresenter(
                 R.array.aspectRatioValues
             )
         )
+        sl.add(
+            SwitchSetting(
+                context,
+                BooleanSetting.GFX_INTEGER_SCALING,
+                R.string.integer_scaling,
+                R.string.integer_scaling_description
+            )
+        )
 
         sl.add(HeaderSetting(context, R.string.graphics_more_settings, 0))
         sl.add(
             SubmenuSetting(
-                context,
-                R.string.enhancements_submenu,
-                MenuTag.ENHANCEMENTS
+                context, R.string.enhancements_submenu, MenuTag.ENHANCEMENTS
             )
         )
         sl.add(
             SubmenuSetting(
-                context,
-                R.string.hacks_submenu,
-                MenuTag.HACKS
+                context, R.string.hacks_submenu, MenuTag.HACKS
             )
         )
         sl.add(
             SubmenuSetting(
-                context,
-                R.string.statistics_submenu,
-                MenuTag.STATISTICS
+                context, R.string.statistics_submenu, MenuTag.STATISTICS
             )
         )
         sl.add(
             SubmenuSetting(
-                context,
-                R.string.advanced_graphics_submenu,
-                MenuTag.ADVANCED_GRAPHICS
+                context, R.string.advanced_graphics_submenu, MenuTag.ADVANCED_GRAPHICS
             )
         )
 
-        if (
-            this.gpuDriver != null && this.gameId.isNullOrEmpty()
-            && NativeLibrary.IsUninitialized()
-            && GpuDriverHelper.supportsCustomDriverLoading()
-        ) {
+        if (this.gameId.isNullOrEmpty() && NativeLibrary.IsUninitialized() && GpuDriverHelper.supportsCustomDriverLoading()) {
             sl.add(
                 SubmenuSetting(
-                    context,
-                    R.string.gpu_driver_submenu, MenuTag.GPU_DRIVERS
+                    context, R.string.gpu_driver_submenu, MenuTag.GPU_DRIVERS
                 )
             )
         }
@@ -1682,29 +2084,91 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SubmenuSetting(
-                context,
-                R.string.color_correction_submenu,
-                MenuTag.COLOR_CORRECTION
+                context, R.string.color_correction_submenu, MenuTag.COLOR_CORRECTION
             )
         )
 
-        val stereoModeValue = IntSetting.GFX_STEREO_MODE.int
-        val anaglyphMode = 3
-        val shaderList =
-            if (stereoModeValue == anaglyphMode) PostProcessing.anaglyphShaderList else PostProcessing.shaderList
+        // Post-processing effect picker. A single row whose subtitle shows the current selection
+        // (the preset in use, or "Off"). Tapping it opens a two-step picker: choose a category,
+        // then a shader, with a single "Select" action that makes that shader the preset. Chains,
+        // and the "Add to Chain" action that built them, are gone. See openPostProcessingPicker.
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.post_processing_shader,
+                describePostShaderSelection(StringSetting.GFX_ENHANCE_POST_SHADER.string),
+                0,
+                0,
+                false
+            ) { openPostProcessingPicker() }
+        )
 
-        val shaderListEntries = arrayOf(context.getString(R.string.off), *shaderList)
-        val shaderListValues = arrayOf("", *shaderList)
+        // Shader parameters for the selected effect. Works during emulation: edits apply to the
+        // running game on its next frame. When the editor cannot be offered, the subtitle says why
+        // and tapping repeats it, rather than hiding a row the user may be looking for.
+        val parameterAvailability = PostProcessing.getParameterEditingAvailability(
+            StringSetting.MAIN_GFX_BACKEND.string,
+            StringSetting.GFX_ENHANCE_POST_SHADER.string
+        )
+        val parameterDescription = context.getString(
+            when (parameterAvailability) {
+                PostProcessing.PARAMETERS_AVAILABLE -> R.string.shader_parameters_description
+                PostProcessing.PARAMETERS_NO_PRESET -> R.string.shader_parameters_unavailable_no_preset
+                PostProcessing.PARAMETERS_LIBRARY_UNAVAILABLE ->
+                    R.string.shader_parameters_unavailable_library
+                else -> R.string.shader_parameters_unavailable_backend
+            }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.shader_parameters,
+                parameterDescription,
+                0,
+                0,
+                true
+            ) { openShaderParameters(parameterAvailability, parameterDescription) }
+        )
 
         sl.add(
-            StringSingleChoiceSetting(
+            RunRunnable(
                 context,
-                StringSetting.GFX_ENHANCE_POST_SHADER,
-                R.string.post_processing_shader,
+                R.string.post_processing_download_libretro,
+                R.string.post_processing_download_libretro_description,
+                R.string.post_processing_download_libretro_confirmation,
                 0,
-                shaderListEntries,
-                shaderListValues
-            )
+                false
+            ) { downloadShaderPack("libretro", "") }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.post_processing_download_satpixie,
+                R.string.post_processing_download_satpixie_description,
+                R.string.post_processing_download_satpixie_confirmation,
+                0,
+                false
+            ) { downloadShaderPack("satpixie", "") }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.post_processing_download_retrocrisis,
+                R.string.post_processing_download_retrocrisis_description,
+                0,
+                0,
+                false
+            ) { promptRetroCrisisProfile() }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.post_processing_download_lola_retro,
+                R.string.post_processing_download_lola_retro_description,
+                R.string.post_processing_download_lola_retro_confirmation,
+                0,
+                false
+            ) { downloadShaderPack("lola-retro", "") }
         )
 
         sl.add(
@@ -1775,9 +2239,7 @@ class SettingsFragmentPresenter(
         ) {
             sl.add(
                 SubmenuSetting(
-                    context,
-                    R.string.stereoscopy_submenu,
-                    MenuTag.STEREOSCOPY
+                    context, R.string.stereoscopy_submenu, MenuTag.STEREOSCOPY
                 )
             )
         }
@@ -1821,10 +2283,7 @@ class SettingsFragmentPresenter(
             )
             add(
                 SwitchSetting(
-                    context,
-                    BooleanSetting.GFX_CC_CORRECT_GAMMA,
-                    R.string.correct_sdr_gamma,
-                    0
+                    context, BooleanSetting.GFX_CC_CORRECT_GAMMA, R.string.correct_sdr_gamma, 0
                 )
             )
         }
@@ -2131,10 +2590,10 @@ class SettingsFragmentPresenter(
                 IntSetting.GFX_CROP_CUSTOM_LEFT,
                 R.string.crop_custom_left,
                 R.string.crop_custom_left_description,
-                min=0,
-                max=640,
-                units="px",
-                stepSize=1,
+                min = 0,
+                max = 640,
+                units = "px",
+                stepSize = 1,
             )
         )
         sl.add(
@@ -2153,18 +2612,12 @@ class SettingsFragmentPresenter(
         sl.add(HeaderSetting(context, R.string.misc, 0))
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.SYSCONF_PROGRESSIVE_SCAN,
-                R.string.progressive_scan,
-                0
+                context, BooleanSetting.SYSCONF_PROGRESSIVE_SCAN, R.string.progressive_scan, 0
             )
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.GFX_VSYNC,
-                R.string.vsync,
-                R.string.vsync_description
+                context, BooleanSetting.GFX_VSYNC, R.string.vsync, R.string.vsync_description
             )
         )
         sl.add(
@@ -2320,35 +2773,21 @@ class SettingsFragmentPresenter(
                 IntSetting.LOGGER_VERBOSITY,
                 R.string.log_verbosity,
                 0,
-                getLogVerbosityEntries(), getLogVerbosityValues()
+                getLogVerbosityEntries(),
+                getLogVerbosityValues()
             )
         )
         sl.add(
             RunRunnable(
-                context,
-                R.string.log_enable_all,
-                0,
-                R.string.log_enable_all_confirmation,
-                0,
-                true
+                context, R.string.log_enable_all, 0, R.string.log_enable_all_confirmation, 0, true
             ) { setAllLogTypes(true) })
         sl.add(
             RunRunnable(
-                context,
-                R.string.log_disable_all,
-                0,
-                R.string.log_disable_all_confirmation,
-                0,
-                true
+                context, R.string.log_disable_all, 0, R.string.log_disable_all_confirmation, 0, true
             ) { setAllLogTypes(false) })
         sl.add(
             RunRunnable(
-                context,
-                R.string.log_clear,
-                0,
-                R.string.log_clear_confirmation,
-                0,
-                true
+                context, R.string.log_clear, 0, R.string.log_clear_confirmation, 0, true
             ) { SettingsAdapter.clearLog() })
 
         sl.add(HeaderSetting(context, R.string.log_types, 0))
@@ -2361,10 +2800,7 @@ class SettingsFragmentPresenter(
         sl.add(HeaderSetting(context, R.string.debug_warning, 0))
         sl.add(
             InvertedSwitchSetting(
-                context,
-                BooleanSetting.MAIN_FASTMEM,
-                R.string.debug_fastmem,
-                0
+                context, BooleanSetting.MAIN_FASTMEM, R.string.debug_fastmem, 0
             )
         )
         sl.add(
@@ -2377,10 +2813,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             InvertedSwitchSetting(
-                context,
-                BooleanSetting.MAIN_FASTMEM_ARENA,
-                R.string.debug_fastmem_arena,
-                0
+                context, BooleanSetting.MAIN_FASTMEM_ARENA, R.string.debug_fastmem_arena, 0
             )
         )
         sl.add(
@@ -2399,7 +2832,7 @@ class SettingsFragmentPresenter(
                 BooleanSetting.MAIN_DEBUG_JIT_ENABLE_PROFILING,
                 R.string.debug_jit_enable_block_profiling,
                 0
-           )
+            )
         )
         sl.add(
             RunRunnable(
@@ -2409,26 +2842,16 @@ class SettingsFragmentPresenter(
                 R.string.debug_jit_wipe_block_profiling_data_alert,
                 0,
                 true
-            ) { NativeLibrary.WipeJitBlockProfilingData() }
-        )
+            ) { NativeLibrary.WipeJitBlockProfilingData() })
         sl.add(
             RunRunnable(
-                context,
-                R.string.debug_jit_write_block_log_dump,
-                0,
-                0,
-                0,
-                true
-            ) { NativeLibrary.WriteJitBlockLogDump() }
-        )
+                context, R.string.debug_jit_write_block_log_dump, 0, 0, 0, true
+            ) { NativeLibrary.WriteJitBlockLogDump() })
 
         sl.add(HeaderSetting(context, R.string.debug_jit_header, 0))
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_DEBUG_JIT_OFF,
-                R.string.debug_jitoff,
-                0
+                context, BooleanSetting.MAIN_DEBUG_JIT_OFF, R.string.debug_jitoff, 0
             )
         )
         sl.add(
@@ -2465,18 +2888,12 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_DEBUG_JIT_INTEGER_OFF,
-                R.string.debug_jitintegeroff,
-                0
+                context, BooleanSetting.MAIN_DEBUG_JIT_INTEGER_OFF, R.string.debug_jitintegeroff, 0
             )
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_DEBUG_JIT_PAIRED_OFF,
-                R.string.debug_jitpairedoff,
-                0
+                context, BooleanSetting.MAIN_DEBUG_JIT_PAIRED_OFF, R.string.debug_jitpairedoff, 0
             )
         )
         sl.add(
@@ -2489,10 +2906,7 @@ class SettingsFragmentPresenter(
         )
         sl.add(
             SwitchSetting(
-                context,
-                BooleanSetting.MAIN_DEBUG_JIT_BRANCH_OFF,
-                R.string.debug_jitbranchoff,
-                0
+                context, BooleanSetting.MAIN_DEBUG_JIT_BRANCH_OFF, R.string.debug_jitbranchoff, 0
             )
         )
         sl.add(
@@ -2552,7 +2966,36 @@ class SettingsFragmentPresenter(
         )
     }
 
-    private fun addGcPadSubSettings(sl: ArrayList<SettingsItem>, gcPadNumber: Int, gcPadType: Int) {
+    /**
+     * Lists a subset of the hotkeys the native HotkeyScheduler dispatches.
+     */
+    private fun addHotkeySettings(sl: ArrayList<SettingsItem>) {
+        val hotkeys = EmulatedController.getHotkeys()
+
+        addControllerMetaSettings(sl, hotkeys)
+
+        // Flattened {group index, control index} pairs. Each control group gets a header the first
+        // time one of its hotkeys shows up.
+        val indices = EmulatedController.getSupportedHotkeyIndices()
+        var currentGroupIndex = -1
+        var i = 0
+        while (i < indices.size) {
+            val groupIndex = indices[i]
+            val group = hotkeys.getGroup(groupIndex)
+
+            if (groupIndex != currentGroupIndex) {
+                sl.add(HeaderSetting(group.getUiName(), ""))
+                currentGroupIndex = groupIndex
+            }
+
+            sl.add(InputMappingControlSetting(group.getControl(indices[i + 1]), hotkeys))
+            i += 2
+        }
+    }
+
+    private fun addGcPadSubSettings(
+        sl: ArrayList<SettingsItem>, gcPadNumber: Int, gcPadType: Int
+    ) {
         when (gcPadType) {
             6, 8, 9, 10, 11 -> {
                 // Emulated
@@ -2562,9 +3005,10 @@ class SettingsFragmentPresenter(
                     addControllerPerGameSettings(sl, gcPad, gcPadNumber)
                 } else {
                     addControllerMetaSettings(sl, gcPad)
-                    addControllerMappingSettings(sl, gcPad, null)
+                    addControllerMappingSettings(sl, gcPad, gcPadNumber, null)
                 }
             }
+
             7 -> {
                 // Emulated keyboard controller
                 val gcKeyboard = EmulatedController.getGcKeyboard(gcPadNumber)
@@ -2574,9 +3018,12 @@ class SettingsFragmentPresenter(
                 } else {
                     sl.add(HeaderSetting(context, R.string.keyboard_controller_warning, 0))
                     addControllerMetaSettings(sl, gcKeyboard)
-                    addControllerMappingSettings(sl, gcKeyboard, null)
+                    addControllerMappingSettings(
+                        sl, gcKeyboard, gcPadNumber, null
+                    )
                 }
             }
+
             12 -> {
                 // Adapter
                 sl.add(
@@ -2599,7 +3046,9 @@ class SettingsFragmentPresenter(
         }
     }
 
-    private fun addWiimoteSubSettings(sl: ArrayList<SettingsItem>, wiimoteNumber: Int) {
+    private fun addWiimoteSubSettings(
+        sl: ArrayList<SettingsItem>, wiimoteNumber: Int
+    ) {
         val wiimote = EmulatedController.getWiimote(wiimoteNumber)
 
         if (!TextUtils.isEmpty(gameId)) {
@@ -2635,39 +3084,40 @@ class SettingsFragmentPresenter(
             addControllerMappingSettings(
                 sl,
                 wiimote,
+                wiimoteNumber,
                 ArraySet(listOf(ControlGroup.TYPE_ATTACHMENTS, ControlGroup.TYPE_OTHER))
             )
         }
     }
 
     private fun addExtensionTypeSettings(
-        sl: ArrayList<SettingsItem>,
-        wiimoteNumber: Int,
-        extensionType: Int
+        sl: ArrayList<SettingsItem>, wiimoteNumber: Int, extensionType: Int
     ) {
         addContainerMappingSettings(
             sl,
             EmulatedController.getWiimote(wiimoteNumber),
             EmulatedController.getWiimoteAttachment(wiimoteNumber, extensionType),
+            wiimoteNumber,
             null
         )
     }
 
-    private fun addWiimoteGeneralSubSettings(sl: ArrayList<SettingsItem>, wiimoteNumber: Int) {
+    private fun addWiimoteGeneralSubSettings(
+        sl: ArrayList<SettingsItem>, wiimoteNumber: Int
+    ) {
         addControllerMappingSettings(
             sl,
             EmulatedController.getWiimote(wiimoteNumber),
+            wiimoteNumber,
             setOf(ControlGroup.TYPE_BUTTONS)
         )
     }
 
     private fun addWiimoteMotionSimulationSubSettings(
-        sl: ArrayList<SettingsItem>,
-        wiimoteNumber: Int
+        sl: ArrayList<SettingsItem>, wiimoteNumber: Int
     ) {
         addControllerMappingSettings(
-            sl, EmulatedController.getWiimote(wiimoteNumber),
-            ArraySet(
+            sl, EmulatedController.getWiimote(wiimoteNumber), wiimoteNumber, ArraySet(
                 listOf(
                     ControlGroup.TYPE_FORCE,
                     ControlGroup.TYPE_TILT,
@@ -2678,10 +3128,11 @@ class SettingsFragmentPresenter(
         )
     }
 
-    private fun addWiimoteMotionInputSubSettings(sl: ArrayList<SettingsItem>, wiimoteNumber: Int) {
+    private fun addWiimoteMotionInputSubSettings(
+        sl: ArrayList<SettingsItem>, wiimoteNumber: Int
+    ) {
         addControllerMappingSettings(
-            sl, EmulatedController.getWiimote(wiimoteNumber),
-            ArraySet(
+            sl, EmulatedController.getWiimote(wiimoteNumber), wiimoteNumber, ArraySet(
                 listOf(
                     ControlGroup.TYPE_IMU_ACCELEROMETER,
                     ControlGroup.TYPE_IMU_GYROSCOPE,
@@ -2699,9 +3150,7 @@ class SettingsFragmentPresenter(
      * @param controllerNumber The index of the controller, 0-3.
      */
     private fun addControllerPerGameSettings(
-        sl: ArrayList<SettingsItem>,
-        controller: EmulatedController,
-        controllerNumber: Int
+        sl: ArrayList<SettingsItem>, controller: EmulatedController, controllerNumber: Int
     ) {
         val profiles = ProfileDialogPresenter(menuTag).getProfileNames(false)
         val profileKey = controller.getProfileKey() + "Profile" + (controllerNumber + 1)
@@ -2726,15 +3175,11 @@ class SettingsFragmentPresenter(
      * @param controller The controller to add settings for.
      */
     private fun addControllerMetaSettings(
-        sl: ArrayList<SettingsItem>,
-        controller: EmulatedController
+        sl: ArrayList<SettingsItem>, controller: EmulatedController
     ) {
         sl.add(
             InputDeviceSetting(
-                context,
-                R.string.input_device,
-                0,
-                controller
+                context, R.string.input_device, 0, controller
             )
         )
 
@@ -2776,12 +3221,7 @@ class SettingsFragmentPresenter(
             ) { clearControllerSettings(controller) })
         sl.add(
             RunRunnable(
-                context,
-                R.string.input_profiles,
-                0,
-                0,
-                0,
-                true
+                context, R.string.input_profiles, 0, 0, 0, true
             ) { fragmentView.showDialogFragment(ProfileDialog.create(menuTag)) })
 
         updateOldControllerSettingsWarningVisibility(controller)
@@ -2792,14 +3232,18 @@ class SettingsFragmentPresenter(
      *
      * @param sl              The list to place controller settings into.
      * @param controller      The controller to add settings for.
+     * @param controllerNumber The zero-based controller number.
      * @param groupTypeFilter If this is non-null, only groups whose types match this are considered.
      */
     private fun addControllerMappingSettings(
-      sl: ArrayList<SettingsItem>,
-      controller: EmulatedController,
-      groupTypeFilter: Set<Int>?
+        sl: ArrayList<SettingsItem>,
+        controller: EmulatedController,
+        controllerNumber: Int,
+        groupTypeFilter: Set<Int>?
     ) {
-      addContainerMappingSettings(sl, controller, controller, groupTypeFilter)
+        addContainerMappingSettings(
+            sl, controller, controller, controllerNumber, groupTypeFilter
+        )
     }
 
     /**
@@ -2808,12 +3252,14 @@ class SettingsFragmentPresenter(
      * @param sl              The list to place controller settings into.
      * @param controller      The encompassing controller.
      * @param container       The container of control groups to add settings for.
+     * @param controllerNumber The zero-based controller number.
      * @param groupTypeFilter If this is non-null, only groups whose types match this are considered.
      */
     private fun addContainerMappingSettings(
         sl: ArrayList<SettingsItem>,
         controller: EmulatedController,
         container: ControlGroupContainer,
+        controllerNumber: Int,
         groupTypeFilter: Set<Int>?
     ) {
         updateOldControllerSettingsWarningVisibility(controller)
@@ -2829,10 +3275,7 @@ class SettingsFragmentPresenter(
             if (group.getDefaultEnabledValue() != ControlGroup.DEFAULT_ENABLED_ALWAYS) {
                 sl.add(
                     SwitchSetting(
-                        context,
-                        ControlGroupEnabledSetting(group),
-                        R.string.enabled,
-                        0
+                        context, ControlGroupEnabledSetting(group), R.string.enabled, 0
                     )
                 )
             }
@@ -2846,8 +3289,11 @@ class SettingsFragmentPresenter(
                 val attachmentSetting = group.getAttachmentSetting()
                 sl.add(
                     SingleChoiceSetting(
-                        context, InputMappingIntSetting(attachmentSetting),
-                        R.string.wiimote_extensions, 0, R.array.wiimoteExtensionsEntries,
+                        context,
+                        InputMappingIntSetting(attachmentSetting),
+                        R.string.wiimote_extensions,
+                        0,
+                        R.array.wiimoteExtensionsEntries,
                         R.array.wiimoteExtensionsValues,
                         MenuTag.getWiimoteExtensionMenuTag(controllerNumber)
                     )
@@ -2891,10 +3337,14 @@ class SettingsFragmentPresenter(
     }
 
     private fun updateOldControllerSettingsWarningVisibility(controller: EmulatedController) {
+        if (!shouldUpdateWarnings) {
+            return
+        }
+
         val defaultDevice = controller.getDefaultDevice()
 
-        hasOldControllerSettings = defaultDevice.startsWith("Android/") &&
-                defaultDevice.endsWith("/Touchscreen")
+        hasOldControllerSettings =
+            defaultDevice.startsWith("Android/") && defaultDevice.endsWith("/Touchscreen")
 
         fragmentView.setOldControllerSettingsWarningVisibility(hasOldControllerSettings)
     }
@@ -2914,14 +3364,141 @@ class SettingsFragmentPresenter(
 
         for (logType in NativeLibrary.GetLogTypeNames()) {
             AdHocBooleanSetting(
-                Settings.FILE_LOGGER,
-                Settings.SECTION_LOGGER_LOGS,
-                logType.first,
-                false
+                Settings.FILE_LOGGER, Settings.SECTION_LOGGER_LOGS, logType.first, false
             ).setBoolean(settings!!, value)
         }
 
         fragmentView.adapter!!.notifyAllSettingsChanged()
+    }
+
+    private fun promptRetroCrisisProfile() {
+        val profiles = context.resources.getStringArray(R.array.post_processing_retrocrisis_profiles)
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.post_processing_download_retrocrisis_profile_title)
+            .setItems(profiles) { _, which ->
+                downloadShaderPack("retrocrisis", profiles[which])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun downloadShaderPack(packId: String, profile: String) {
+        ThreadUtil.runOnThreadAndShowResult(
+            fragmentView.fragmentActivity,
+            R.string.post_processing_downloading,
+            0,
+            {
+                val count = PostProcessing.downloadShaderPack(packId, profile)
+                if (count >= 0) {
+                    context.resources.getString(R.string.post_processing_download_success, count)
+                } else {
+                    context.resources.getString(R.string.post_processing_download_failure)
+                }
+            },
+            // Reload the settings list so the newly-downloaded presets populate the shader picker.
+            DialogInterface.OnDismissListener {
+                loadSettingsList()
+            }
+        )
+    }
+
+    // Kotlin mirror of VideoCommon::ResolveConfiguredPreset (PostProcessingConfig.cpp): only the
+    // first entry of the stored value is ever loaded, and a GFX.ini written before chains were
+    // removed can still hold several joined with ';'. Every place this screen reads the setting has
+    // to agree with what runs -- the row's subtitle and the radio button the picker pre-selects.
+    // Kotlin's trim() drops more than the C++ side's " \t", which only helps: a hand-edited INI can
+    // leave a stray \r behind.
+    private fun resolveConfiguredPreset(spec: String): String = spec.substringBefore(';').trim()
+
+    // Builds the subtitle for the post-processing effect row: "Off" when nothing is configured,
+    // otherwise the preset in use. A legacy chain shows only the entry that loads; the arrow-joined
+    // rendering this used to do ("a → b") advertised passes that no backend runs any more.
+    private fun describePostShaderSelection(spec: String): CharSequence {
+        val preset = resolveConfiguredPreset(spec)
+        if (preset.isEmpty()) return context.getString(R.string.off)
+        return preset
+    }
+
+    // Two-step post-processing picker. Step 1 lists the shader categories (top-level folders of
+    // the buildbot pack) plus "All"; step 2 lists the shaders in the chosen category with "Select"
+    // (replace with this one shader) action.
+    private fun openPostProcessingPicker() {
+        val shaderList = PostProcessing.shaderList
+        if (shaderList.isEmpty()) {
+            fragmentView.showToastMessage(context.getString(R.string.post_processing_chain_empty))
+            return
+        }
+
+        val allCategory = context.getString(R.string.post_processing_category_all)
+        val categories = shaderList
+            .mapNotNull { it.substringBefore('/', "").ifEmpty { null } }
+            .distinct()
+            .sorted()
+        val categoryEntries = arrayOf(allCategory, *categories.toTypedArray())
+
+        MaterialAlertDialogBuilder(fragmentView.fragmentActivity)
+            .setTitle(R.string.post_processing_shader)
+            .setItems(categoryEntries) { _: DialogInterface, which: Int ->
+                val category = categoryEntries[which]
+                val filtered = if (category == allCategory) {
+                    shaderList.toList()
+                } else {
+                    shaderList.filter { it.substringBefore('/', "") == category }
+                }
+                showPostShaderList(category, filtered)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // Step 2 of the picker: the shaders in the chosen category, prefixed with "Off". Radio-style
+    // single selection; "Select" sets the highlighted shader as the configured preset.
+    private fun showPostShaderList(category: String, presets: List<String>) {
+        val settings = this.settings ?: return
+        if (presets.isEmpty()) {
+            fragmentView.showToastMessage(context.getString(R.string.post_processing_chain_empty))
+            return
+        }
+
+        val off = context.getString(R.string.off)
+        val entries = arrayOf(off, *presets.toTypedArray())
+        val values = arrayOf("", *presets.toTypedArray())
+
+        // Highlight whichever entry matches the preset in use. Resolved first, because `values`
+        // holds single preset ids: a stored "a;b" matched nothing, indexOf returned -1, and the
+        // fallback below turned that into 0 -- "Off" -- so one tap on Select silently disabled
+        // post-processing for a user who had only meant to look. The fallback still lands on "Off"
+        // when the configured preset is simply not in the category being browsed, which is honest:
+        // that list does not contain it, and "Off" is what the dialog is showing as checked.
+        val current = resolveConfiguredPreset(StringSetting.GFX_ENHANCE_POST_SHADER.string)
+        var checked = values.indexOf(current).let { if (it >= 0) it else 0 }
+
+        val builder = MaterialAlertDialogBuilder(fragmentView.fragmentActivity)
+            .setTitle(category)
+            .setSingleChoiceItems(entries, checked) { _: DialogInterface, which: Int ->
+                checked = which
+            }
+            // "Select": set the highlighted preset (empty selection = Off).
+            .setPositiveButton(R.string.post_processing_select) { _: DialogInterface, _: Int ->
+                StringSetting.GFX_ENHANCE_POST_SHADER.setString(settings, values[checked])
+                fragmentView.onSettingChanged()
+                loadSettingsList()
+            }
+            .setNeutralButton(R.string.cancel, null)
+
+        builder.show()
+    }
+
+    private fun openShaderParameters(availability: Int, unavailableReason: String) {
+        if (availability != PostProcessing.PARAMETERS_AVAILABLE) {
+            fragmentView.showToastMessage(unavailableReason)
+            return
+        }
+        ShaderParametersActivity.launch(
+            fragmentView.fragmentActivity,
+            StringSetting.GFX_ENHANCE_POST_SHADER.string,
+            settings?.writeLayer == NativeConfig.LAYER_LOCAL_GAME
+        )
     }
 
     private fun convertOnThread(f: BooleanSupplier) {
@@ -2929,52 +3506,255 @@ class SettingsFragmentPresenter(
             fragmentView.fragmentActivity,
             R.string.wii_converting,
             0,
-            { context.resources.getString(if (f.get()) R.string.wii_convert_success else R.string.wii_convert_failure) }
+            { context.resources.getString(if (f.get()) R.string.wii_convert_success else R.string.wii_convert_failure) })
+    }
+
+    // ---- GPU driver manager (MenuTag.GPU_DRIVERS) ----
+
+    private fun addGpuDriverSettings(sl: ArrayList<SettingsItem>) {
+        val gpuInfo = GpuDriverHelper.getSystemGpuInfo()
+        val recommended = GpuInfo.recommend(gpuInfo?.deviceName, gpuInfo?.vendorId)
+
+        val gpuLine = if (gpuInfo != null && gpuInfo.deviceName.isNotEmpty()) {
+            context.getString(
+                R.string.gpu_driver_header_gpu,
+                gpuInfo.deviceName, gpuInfo.apiVersion, gpuInfo.driverVersion
+            )
+        } else {
+            context.getString(R.string.gpu_driver_header_gpu_unknown)
+        }
+        sl.add(HeaderSetting(gpuLine, ""))
+        sl.add(
+            HeaderSetting(
+                if (recommended != null) {
+                    context.getString(R.string.gpu_driver_recommended, recommended.label)
+                } else {
+                    context.getString(R.string.gpu_driver_recommended_system)
+                },
+                ""
+            )
+        )
+
+        sl.add(HeaderSetting(context, R.string.gpu_driver_installed_header, 0))
+        val activeSuffix = " " + context.getString(R.string.gpu_driver_active_suffix)
+        // List first: it may migrate a legacy single-slot install and record it as the active
+        // package, which the marker below has to see.
+        val installed = GpuDriverHelper.listInstalled(settings)
+        val activePackage = StringSetting.GFX_DRIVER_PACKAGE.string
+        val systemActive = StringSetting.GFX_DRIVER_LIB_NAME.string.isEmpty()
+        sl.add(
+            RunRunnable(
+                context.getString(R.string.system_driver) + if (systemActive) activeSuffix else "",
+                context.getString(R.string.system_driver_desc),
+                0,
+                0,
+                false
+            ) { selectDriver(null) }
+        )
+        for (driver in installed) {
+            val meta = driver.metadata
+            val isActive = !systemActive && driver.id == activePackage
+            val title = buildString {
+                append(meta.name.ifEmpty { driver.id })
+                if (meta.packageVersion.isNotEmpty()) append(" v").append(meta.packageVersion)
+                if (isActive) append(activeSuffix)
+            }
+            val subtitle = listOf(meta.author, meta.vendor, meta.driverVersion)
+                .filter { it.isNotEmpty() }
+                .joinToString(" · ")
+            sl.add(RunRunnable(title, subtitle, 0, 0, false) {
+                fragmentView.showDriverActionDialog(driver)
+            })
+        }
+
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.gpu_driver_install_from_file,
+                R.string.gpu_driver_install_from_file_description,
+                0,
+                0,
+                false
+            ) { fragmentView.askForDriverFile() }
+        )
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.gpu_driver_download,
+                R.string.gpu_driver_download_description,
+                0,
+                0,
+                false
+            ) { downloadDrivers(recommended) }
         )
     }
 
+    /** Makes [driver] the active custom driver; `null` switches back to the system driver. */
+    fun selectDriver(driver: InstalledGpuDriver?) {
+        val settings = this.settings ?: return
+        StringSetting.GFX_DRIVER_PACKAGE.setString(settings, driver?.id ?: "")
+        StringSetting.GFX_DRIVER_LIB_NAME.setString(settings, driver?.metadata?.libraryName ?: "")
+        fragmentView.onSettingChanged()
+        val name = driver?.metadata?.name ?: context.getString(R.string.system_driver)
+        fragmentView.showToastMessage(context.getString(R.string.gpu_driver_selected, name))
+        loadSettingsList()
+    }
+
+    fun deleteDriver(driver: InstalledGpuDriver) {
+        GpuDriverHelper.delete(driver.id)
+        val settings = this.settings
+        if (settings != null && StringSetting.GFX_DRIVER_PACKAGE.string == driver.id) {
+            StringSetting.GFX_DRIVER_PACKAGE.setString(settings, "")
+            StringSetting.GFX_DRIVER_LIB_NAME.setString(settings, "")
+            fragmentView.onSettingChanged()
+        }
+        fragmentView.showToastMessage(
+            context.getString(R.string.gpu_driver_deleted, driver.metadata.name)
+        )
+        loadSettingsList()
+    }
+
+    /** Installs a user-picked driver package into its own slot and selects it on success. */
     fun installDriver(uri: Uri) {
-        val context = this.context.applicationContext
-        CoroutineScope(Dispatchers.IO).launch {
-            val stream = context.contentResolver.openInputStream(uri)
-            if (stream == null) {
-                GpuDriverHelper.uninstallDriver()
-                withContext(Dispatchers.Main) {
-                    fragmentView.onDriverInstallDone(GpuDriverInstallResult.FileNotFound)
+        val fileName = ContentHandler.getDisplayName(uri) ?: "driver"
+        val id = GpuDriverId.makeId("local", "", fileName)
+        val appContext = context.applicationContext
+        var installed = false
+        ThreadUtil.runOnThreadAndShowResult(
+            fragmentView.fragmentActivity,
+            R.string.gpu_driver_install_inprogress,
+            0,
+            {
+                val stream = appContext.contentResolver.openInputStream(uri)
+                val result = if (stream == null) {
+                    GpuDriverInstallResult.FileNotFound
+                } else {
+                    stream.use { GpuDriverHelper.installFromStream(it, id) }
                 }
-                return@launch
-            }
-
-            val result = GpuDriverHelper.installDriver(stream)
-            withContext(Dispatchers.Main) {
-                with(this@SettingsFragmentPresenter) {
-                    this.gpuDriver = GpuDriverHelper.getInstalledDriverMetadata()
-                        ?: GpuDriverHelper.getSystemDriverMetadata(context) ?: return@withContext
-                    this.libNameSetting.setString(this.settings!!, this.gpuDriver!!.libraryName)
-                }
-                fragmentView.onDriverInstallDone(result)
-            }
-        }
+                installed = result == GpuDriverInstallResult.Success
+                installResultMessage(result)
+            },
+            DialogInterface.OnDismissListener { onDriverInstalled(if (installed) id else null) }
+        )
     }
 
-    fun useSystemDriver() {
-        CoroutineScope(Dispatchers.IO).launch {
-            GpuDriverHelper.uninstallDriver()
-            withContext(Dispatchers.Main) {
-                with(this@SettingsFragmentPresenter) {
-                    this.gpuDriver =
-                        GpuDriverHelper.getInstalledDriverMetadata()
-                            ?: GpuDriverHelper.getSystemDriverMetadata(context.applicationContext)
-                    this.libNameSetting.setString(this.settings!!, "")
+    private fun downloadDrivers(recommended: DriverSource?) {
+        val activity = fragmentView.fragmentActivity
+        val progressDialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.gpu_driver_download_fetching)
+            .setView(R.layout.dialog_indeterminate_progress)
+            .setCancelable(false)
+            .create()
+        progressDialog.show()
+        Thread {
+            val drivers = GpuDriverCatalog.fetchAll()
+            activity.runOnUiThread {
+                progressDialog.dismiss()
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (drivers.isEmpty()) {
+                    fragmentView.showToastMessage(context.getString(R.string.gpu_driver_download_failed))
+                } else {
+                    promptDriverSource(drivers, recommended)
                 }
-                fragmentView.onDriverUninstallDone()
             }
-        }
+        }.start()
     }
+
+    private fun promptDriverSource(drivers: List<RemoteGpuDriver>, recommended: DriverSource?) {
+        val available = GpuDriverCatalog.SOURCES.filter { source -> drivers.any { it.source == source } }
+        val sources = listOfNotNull(recommended?.takeIf { it in available }) +
+            available.filter { it != recommended }
+        val labels = sources.map { source ->
+            val count = drivers.count { it.source == source }
+            if (source == recommended) {
+                context.getString(R.string.gpu_driver_download_source_recommended, source.label, count)
+            } else {
+                context.getString(R.string.gpu_driver_download_source, source.label, count)
+            }
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.gpu_driver_download_pick_source)
+            .setItems(labels) { _, which ->
+                promptRemoteDriver(drivers.filter { it.source == sources[which] })
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun promptRemoteDriver(drivers: List<RemoteGpuDriver>) {
+        val labels = drivers.map {
+            "${it.releaseName} · ${it.assetName} (%.1f MB)".format(it.sizeBytes / (1024.0 * 1024.0))
+        }.toTypedArray()
+        var checked = 0
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.gpu_driver_download_pick_asset)
+            .setSingleChoiceItems(labels, checked) { _, which -> checked = which }
+            .setPositiveButton(R.string.gpu_driver_download_action) { _, _ ->
+                downloadAndInstall(drivers[checked])
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun downloadAndInstall(remote: RemoteGpuDriver) {
+        var installed = false
+        ThreadUtil.runOnThreadAndShowResult(
+            fragmentView.fragmentActivity,
+            R.string.gpu_driver_downloading,
+            0,
+            {
+                val result = GpuDriverCatalog.download(remote)
+                installed = result == GpuDriverInstallResult.Success
+                if (result == null) {
+                    context.getString(R.string.gpu_driver_download_failed)
+                } else {
+                    installResultMessage(result)
+                }
+            },
+            DialogInterface.OnDismissListener { onDriverInstalled(if (installed) remote.id else null) }
+        )
+    }
+
+    /** Selects the freshly installed driver [id] (or just refreshes the list when it failed). */
+    private fun onDriverInstalled(id: String?) {
+        val driver = id?.let { GpuDriverHelper.listInstalled(settings).firstOrNull { d -> d.id == it } }
+        if (driver != null) selectDriver(driver) else loadSettingsList()
+    }
+
+    private fun installResultMessage(result: GpuDriverInstallResult): String = context.getString(
+        when (result) {
+            GpuDriverInstallResult.Success -> R.string.gpu_driver_install_success
+            GpuDriverInstallResult.InvalidArchive -> R.string.gpu_driver_install_invalid_archive
+            GpuDriverInstallResult.MissingMetadata -> R.string.gpu_driver_install_missing_metadata
+            GpuDriverInstallResult.InvalidMetadata -> R.string.gpu_driver_install_invalid_metadata
+            GpuDriverInstallResult.MissingLibrary -> R.string.gpu_driver_install_missing_library
+            GpuDriverInstallResult.UnsupportedAndroidVersion -> R.string.gpu_driver_install_unsupported_android_version
+            GpuDriverInstallResult.AlreadyInstalled -> R.string.gpu_driver_install_already_installed
+            GpuDriverInstallResult.FileNotFound -> R.string.gpu_driver_install_file_not_found
+        }
+    )
 
     companion object {
         const val ARG_CONTROLLER_TYPE = "controller_type"
         const val ARG_SERIALPORT1_TYPE = "serialport1_type"
+
+        private data class SearchableSetting(
+            val name: String,
+            val description: String,
+            val menuTag: MenuTag,
+            val navigationExtras: Bundle?,
+            val position: Int,
+            val normalizedName: String,
+            val normalizedCategory: String,
+            val normalizedSearchText: String
+        )
+
+        private data class SearchableMenu(
+            val menuTag: MenuTag,
+            val category: String,
+            val navigationExtras: Bundle?,
+            val settings: List<SettingsItem>
+        )
 
         // Value obtained from LogLevel in Common/Logging/Log.h
         private fun getLogVerbosityEntries(): Int {

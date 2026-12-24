@@ -754,9 +754,9 @@ WiiSocket::ConnectingState WiiSocket::GetConnectingState() const
   Common::ScopeGuard guard([&state] { Common::RestoreNetworkErrorState(state); });
 
 #ifdef _WIN32
-  constexpr int (*get_errno)() = &WSAGetLastError;
+  const auto get_errno = []() { return WSAGetLastError(); };
 #else
-  constexpr int (*get_errno)() = []() { return errno; };
+  const auto get_errno = []() { return errno; };
 #endif
 
   switch (connecting_state)
@@ -1050,7 +1050,7 @@ void WiiSockMan::UpdatePollCommands()
   if (pending_polls.empty())
     return;
 
-  const auto now = std::chrono::high_resolution_clock::now();
+  const auto now = Clock::now();
   const auto elapsed_d = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time);
   const auto elapsed = elapsed_d.count();
   last_time = now;

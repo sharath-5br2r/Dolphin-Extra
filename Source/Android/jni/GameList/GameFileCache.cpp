@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -10,10 +11,12 @@
 
 #include "Common/Logging/Log.h"
 #include "Core/Config/MainSettings.h"
+#include "Core/Config/MainSettings.h"
 #include "Core/WiiForwarder.h"
 #include "DiscIO/Enums.h"
 #include "UICommon/GameFile.h"
 #include "UICommon/GameFileCache.h"
+#include "UICommon/GameListDiscGroups.h"
 #include "jni/AndroidCommon/AndroidCommon.h"
 #include "jni/AndroidCommon/IDCache.h"
 #include "jni/GameList/GameFile.h"
@@ -80,6 +83,49 @@ Java_org_dolphinemu_dolphinemu_model_GameFileCache_getAllGames(JNIEnv* env, jobj
   return array;
 }
 
+JNIEXPORT jobjectArray JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_getDiscGroups(
+    JNIEnv* env, jclass, jobjectArray games)
+{
+  UICommon::GameListDiscGroups::Games native_games;
+  const jsize count = env->GetArrayLength(games);
+  std::map<std::string, jint> indices;
+  native_games.reserve(count);
+  for (jsize i = 0; i < count; ++i)
+  {
+    const jobject game = env->GetObjectArrayElement(games, i);
+    native_games.push_back(GameFileFromJava(env, game));
+    indices.emplace(native_games.back()->GetFilePath(), i);
+    env->DeleteLocalRef(game);
+  }
+
+  UICommon::GameListDiscGroups disc_groups;
+  disc_groups.Rebuild(native_games);
+  std::vector<std::vector<jint>> groups;
+  for (const auto& game : native_games)
+  {
+    const auto& discs = disc_groups.GetDiscs(*game);
+    if (discs.empty() || !disc_groups.IsRepresentative(*game))
+      continue;
+    auto& group = groups.emplace_back();
+    for (const auto& disc : discs)
+      group.push_back(indices.at(disc->GetFilePath()));
+  }
+
+  const jclass int_array_class = env->FindClass("[I");
+  const jobjectArray result =
+      env->NewObjectArray(static_cast<jsize>(groups.size()), int_array_class, nullptr);
+  env->DeleteLocalRef(int_array_class);
+  for (jsize i = 0; i < static_cast<jsize>(groups.size()); ++i)
+  {
+    const auto& group = groups[i];
+    const jintArray array = env->NewIntArray(static_cast<jsize>(group.size()));
+    env->SetIntArrayRegion(array, 0, static_cast<jsize>(group.size()), group.data());
+    env->SetObjectArrayElement(result, i, array);
+    env->DeleteLocalRef(array);
+  }
+  return result;
+}
+
 JNIEXPORT jobject JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_addOrGet(JNIEnv* env,
                                                                                       jobject obj,
                                                                                       jstring path)
@@ -87,6 +133,8 @@ JNIEXPORT jobject JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_add
   bool cache_changed = false;
   auto game = GetPointer(env, obj)->AddOrGet(GetJString(env, path), &cache_changed);
   if (cache_changed && game && game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+      Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC) &&
+      WiiForwarder::AvailableSlots(WiiForwarder::CountVisibleChannels()) > 0 &&
       !WiiForwarder::IsForwarderInstalled(game->GetFilePath()))
   {
     if (WiiForwarder::InstallForwarder(game->GetFilePath(), /*silent=*/true))
@@ -100,10 +148,15 @@ JNIEXPORT jobject JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_add
 JNIEXPORT jboolean JNICALL Java_org_dolphinemu_dolphinemu_model_GameFileCache_update(
     JNIEnv* env, jobject obj, jobjectArray game_paths)
 {
+  const bool auto_sync = Config::Get(Config::MAIN_WII_FORWARDER_AUTO_SYNC);
+  if (auto_sync)
+    WiiForwarder::RepairChannels();
+
   return GetPointer(env, obj)->Update(
       JStringArrayToVector(env, game_paths),
-      [](const std::shared_ptr<const UICommon::GameFile>& game) {
-        if (game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+      [auto_sync](const std::shared_ptr<const UICommon::GameFile>& game) {
+        if (auto_sync && game->GetPlatform() == DiscIO::Platform::WiiDisc &&
+            WiiForwarder::AvailableSlots(WiiForwarder::CountVisibleChannels()) > 0 &&
             !WiiForwarder::IsForwarderInstalled(game->GetFilePath()))
         {
           if (WiiForwarder::InstallForwarder(game->GetFilePath(), /*silent=*/true))
