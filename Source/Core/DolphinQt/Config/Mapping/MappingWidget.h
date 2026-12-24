@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QGroupBox>
 #include <QString>
 #include <QWidget>
 
@@ -11,8 +12,8 @@ class MappingButton;
 class MappingNumeric;
 class MappingWindow;
 class QFormLayout;
+class QLabel;
 class QPushButton;
-class QGroupBox;
 
 namespace ControllerEmu
 {
@@ -60,4 +61,5 @@ protected:
 private:
   MappingWindow* m_parent;
   MappingButton* m_previous_mapping_button = nullptr;
+  QLabel* beam_change_warning = nullptr;
 };

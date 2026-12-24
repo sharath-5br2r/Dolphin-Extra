@@ -39,8 +39,12 @@ extern const Info<std::string> NETPLAY_INDEX_PASSWORD;
 extern const Info<bool> NETPLAY_ENABLE_CHUNKED_UPLOAD_LIMIT;
 extern const Info<u32> NETPLAY_CHUNKED_UPLOAD_LIMIT;
 
-extern const Info<u32> NETPLAY_BUFFER_SIZE;
+extern const Info<u32> NETPLAY_MINIMUM_BUFFER_SIZE;
+extern const Info<u32> NETPLAY_PLAYER_BUFFER_SIZE;
 extern const Info<u32> NETPLAY_CLIENT_BUFFER_SIZE;
+
+extern const Info<bool> NETPLAY_BRAWL_MUSIC_OFF;
+extern const Info<bool> NETPLAY_SPECTATOR_MODE;
 
 extern const Info<bool> NETPLAY_SAVEDATA_LOAD;
 extern const Info<bool> NETPLAY_SAVEDATA_WRITE;
@@ -51,5 +55,13 @@ extern const Info<bool> NETPLAY_STRICT_SETTINGS_SYNC;
 extern const Info<std::string> NETPLAY_NETWORK_MODE;
 extern const Info<bool> NETPLAY_GOLF_MODE_OVERLAY;
 extern const Info<bool> NETPLAY_HIDE_REMOTE_GBAS;
+//extern const Info<bool> NETPLAY_NIGHT_STADIUM;
+extern const Info<bool> NETPLAY_DISABLE_MUSIC;
+extern const Info<bool> NETPLAY_HIGHLIGHT_BALL_SHADOW;
+//extern const Info<bool> NETPLAY_NEVER_CULL;
+
+std::vector<std::string> LobbyNameVector(const std::string& name);
+
+extern int ONLINE_COUNT;
 
 }  // namespace Config

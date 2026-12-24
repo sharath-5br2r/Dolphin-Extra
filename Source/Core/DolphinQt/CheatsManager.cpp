@@ -4,7 +4,6 @@
 #include "DolphinQt/CheatsManager.h"
 
 #include <QDialogButtonBox>
-#include <QVBoxLayout>
 
 #include "Core/CheatSearch.h"
 #include "Core/ConfigManager.h"
@@ -19,15 +18,16 @@
 #include "DolphinQt/Config/ARCodeWidget.h"
 #include "DolphinQt/Config/GeckoCodeWidget.h"
 #include "DolphinQt/QtUtils/PartiallyClosableTabWidget.h"
+#include "DolphinQt/Config/PrimeCheatsWidget.h"
 #include "DolphinQt/Settings.h"
 
 #include "VideoCommon/VideoEvents.h"
 
-CheatsManager::CheatsManager(Core::System& system, QWidget* parent)
-    : QDialog(parent), m_system(system)
-{
-  setWindowTitle(tr("Cheats Manager"));
+#include "ui_CheatsManager.h"
 
+CheatsManager::CheatsManager(Core::System& system, QWidget* parent)
+    : QDialog(parent), m_system(system), m_ui(std::make_unique<Ui::CheatsManager>())
+{
   connect(&Settings::Instance(), &Settings::EmulationStateChanged, this,
           &CheatsManager::OnStateChanged);
 
@@ -134,10 +134,15 @@ void CheatsManager::RefreshCodeTabs(Core::State state)
 
 void CheatsManager::CreateWidgets()
 {
-  m_tab_widget = new PartiallyClosableTabWidget;
-  m_button_box = new QDialogButtonBox(QDialogButtonBox::Close);
+  m_ui->setupUi(this);
+  m_tab_widget = m_ui->tabWidget;
+  m_button_box = m_ui->buttonBox;
 
   int tab_index = 0;
+
+  m_primehack_cheats= new PrimeCheatsWidget(m_game_id, false);
+  tab_index = m_tab_widget->addTab(m_primehack_cheats, tr("PrimeHack"));
+  m_tab_widget->setTabUnclosable(tab_index);
 
   m_ar_code = new ARCodeWidget(m_game_id, m_revision, false);
   tab_index = m_tab_widget->addTab(GetWrappedWidget(m_ar_code), tr("AR Code"));
@@ -151,12 +156,6 @@ void CheatsManager::CreateWidgets()
   tab_index =
       m_tab_widget->addTab(GetWrappedWidget(m_cheat_search_new), tr("Start New Cheat Search"));
   m_tab_widget->setTabUnclosable(tab_index);
-
-  auto* layout = new QVBoxLayout;
-  layout->addWidget(m_tab_widget);
-  layout->addWidget(m_button_box);
-
-  setLayout(layout);
 }
 
 void CheatsManager::OnNewSessionCreated(const Cheats::CheatSearchSessionBase& session)
@@ -190,5 +189,8 @@ void CheatsManager::ConnectWidgets()
           &CheatsManager::OpenAchievementSettings);
   connect(m_gecko_code, &GeckoCodeWidget::OpenAchievementSettings, this,
           &CheatsManager::OpenAchievementSettings);
+  connect(m_primehack_cheats, &PrimeCheatsWidget::OpenAchievementSettings, this,
+          &CheatsManager::OpenAchievementSettings);
 #endif  // USE_RETRO_ACHIEVEMENTS
+  connect(m_primehack_cheats, &PrimeCheatsWidget::OpenGeneralSettings, this, &CheatsManager::OpenGeneralSettings);
 }
