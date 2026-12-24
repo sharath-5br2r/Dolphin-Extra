@@ -56,15 +56,21 @@ jobs:
 
           echo "This is an unofficial community build, not affiliated with the Dolphin team." >> release_notes.md
           echo "" >> release_notes.md
+          echo "Architectures:
+            - x86-64 baseline (Use only on Pre 2011 Intel/AMD CPUs, or if you want maximum compatibility)
+            - x86-64-v3 (requires a CPU with AVX2 support, Recommended for Most CPUs)
+            - ARM64 (For Android devices with ARM64 CPUs, or ARM64 Windows/Linux devices)"
+
           python3 - <<'PY'
           from pathlib import Path
 
           files = sorted(path for path in Path("release-files").iterdir() if path.is_file())
           build_types = {
-              ".appimage": ("AppImage", "Linux", "Portable desktop app; includes its runtime dependencies."),
+              ".appimage": ("AppImage", "Linux", "Portable desktop app; includes its runtime dependencies. (Recommended for most Linux distributions.)"),
               ".flatpak": ("Flatpak bundle", "Linux", "Install with Flatpak."),
-              ".tar.gz": ("Linux archive (.tar.gz)", "Linux", "Portable archive; FFmpeg is statically linked."),
+              ".tar.gz": ("Linux archive (.tar.gz)", "Linux", "Portable archive., Use if AppImage is not Extractable on your system."),
               ".zip": ("Windows archive", "Windows", "Extract the archive and run `dolphin-emu.exe`."),
+              ".exe": ("Windows installer", "Windows", "Run the installer to install Dolphin."),
               ".dmg": ("macOS package", "macOS", "Disk image for macOS."),
               ".pkg": ("macOS package", "macOS", "Installer package for macOS."),
               ".apk": ("Android package (.apk)", "Android", "Choose the package matching your device."),
