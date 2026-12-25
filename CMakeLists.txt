@@ -904,6 +904,11 @@ elseif(USE_RCLONE)
     set_target_properties(rclone_static PROPERTIES
       IMPORTED_LOCATION "${LIBRCLONE_OUTPUT_DIR}/${LIBRCLONE_NAME}"
     )
+    if(ANDROID)
+      set_target_properties(rclone_static PROPERTIES
+        IMPORTED_SONAME "${LIBRCLONE_NAME}"
+      )
+    endif()
     add_dependencies(rclone_static rclone_build)
         message(STATUS "librclone: ENABLED (found Go at ${GO_EXECUTABLE}, CC=${RCLONE_CC_VAR})")
   else()
