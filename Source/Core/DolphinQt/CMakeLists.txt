@@ -826,14 +826,20 @@ if (WIN32)
 endif()
 
 # Handle localization
-find_package(Gettext)
+if(ENABLE_LOCALIZATION)
+  find_package(Gettext)
 
-if(WIN32 AND NOT Gettext_FOUND)
-  message(STATUS "Using Gettext from Externals")
-  set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_SOURCE_DIR}/Externals/gettext/msgfmt.exe")
+  if(WIN32 AND NOT Gettext_FOUND)
+    message(STATUS "Using Gettext from Externals")
+    set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_SOURCE_DIR}/Externals/gettext/msgfmt.exe")
+  endif()
+
+  if(TARGET Gettext)
+    add_dependencies(dolphin-emu Gettext)
+  endif()
 endif()
 
-if(NOT DISABLE_NLS AND GETTEXT_MSGFMT_EXECUTABLE)
+if(ENABLE_LOCALIZATION AND NOT DISABLE_NLS AND GETTEXT_MSGFMT_EXECUTABLE)
   set(pot_file "${PROJECT_SOURCE_DIR}/Languages/po/dolphin-emu.pot")
   file(GLOB LINGUAS ${PROJECT_SOURCE_DIR}/Languages/po/*.po)
 

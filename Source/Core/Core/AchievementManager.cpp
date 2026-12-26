@@ -83,6 +83,16 @@ void AchievementManager::Init(void* hwnd)
     m_audio_thread_stop = false;
     m_audio_thread = std::thread(&AchievementManager::AudioThreadLoop, this);
 
+    // Callback adapter for our http request worker thread.
+    // Note: A `stop_token` is included so we can cancel requests for a quick shutdown.
+    const auto http_func = [](const rc_api_request_t* request, rc_client_server_callback_t callback,
+                              void* callback_data, rc_client_t*) {
+      auto& instance = AchievementManager::GetInstance();
+      instance.m_http_requests.EmplaceItem(request->url, request->post_data, callback,
+                                           callback_data,
+                                           instance.m_http_requests_stop_source.get_token());
+    };
+
     {
       std::lock_guard lg{m_lock};
       if (!m_submission_queue)
@@ -91,7 +101,7 @@ void AchievementManager::Init(void* hwnd)
             File::GetUserPath(D_CONFIG_IDX) + DEFERRED_SUBMISSIONS_FILENAME);
         m_submission_queue->Load();
       }
-      m_client = rc_client_create(MemoryPeeker, Request);
+      m_client = rc_client_create(MemoryPeeker, http_func);
     }
     std::string host_url = Config::Get(Config::RA_HOST_URL);
     if (!host_url.empty())
@@ -101,9 +111,12 @@ void AchievementManager::Init(void* hwnd)
                              [](const char* message, const rc_client_t* client) {
                                INFO_LOG_FMT(ACHIEVEMENTS, "{}", message);
                              });
+
     m_config_changed_callback_id = Config::AddConfigChangedCallback([this] { SetHardcoreMode(); });
     SetHardcoreMode();
-    m_queue.Reset("AchievementManagerQueue");
+
+    // Start worker threads.
+    m_http_requests.Reset("RA HTTP", &AchievementManager::ProcessHttpRequest);
     m_image_queue.Reset("AchievementManagerImageQueue");
     m_submission_worker.Reset("AchievementSubmissionQueue");
     m_flush_in_progress = false;
@@ -937,7 +950,11 @@ void AchievementManager::DoState(PointerWrap& p)
 
 void AchievementManager::CloseGame()
 {
-  m_queue.Cancel();
+  // Cancel current requests and generate a new stop_source for future requests.
+  m_http_requests_stop_source.request_stop();
+  m_http_requests_stop_source = {};
+  m_http_requests.WaitForCompletion();
+
   m_image_queue.Cancel();
   {
     std::lock_guard lg{m_lock};
@@ -982,7 +999,7 @@ void AchievementManager::Shutdown()
   if (m_client)
   {
     CloseGame();
-    m_queue.Shutdown();
+    m_http_requests.Shutdown();
     // Unsent entries stay on disk; the next Init picks them up again. Signal first so a running
     // batch stops after its current request instead of working through the whole backlog.
     m_submission_cancelled = true;
@@ -1532,64 +1549,77 @@ void AchievementManager::HandleServerErrorEvent(const rc_client_event_t* client_
                 client_event->server_error->api, client_event->server_error->error_message);
 }
 
-void AchievementManager::Request(const rc_api_request_t* request,
-                                 rc_client_server_callback_t callback, void* callback_data,
-                                 rc_client_t* client)
+void AchievementManager::ProcessHttpRequest(RCHttpRequest request)
 {
-  auto& instance = AchievementManager::GetInstance();
-  std::string url = request->url;
-  std::string post_data = request->post_data ? request->post_data : "";
+  rc_api_server_response_t server_response;
 
-  // Known to be offline: queue unlocks and leaderboard entries without waiting for a timeout.
-  if (!instance.m_network_available && instance.TryDeferSubmission(url, post_data))
+  if (request.stoken.stop_requested())
   {
-    RespondDeferred(callback, callback_data);
+    std::string_view error_message = "Cancelled HTTP request.";
+    server_response.body = error_message.data();
+    server_response.body_length = error_message.size();
+    server_response.http_status_code = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+
+    // Note: The callback must always be invoked to avoid leaking memory within rcheevos.
+    request.callback(&server_response, request.callback_data);
     return;
   }
 
-  instance.m_queue.Push([&instance, url = std::move(url), post_data = std::move(post_data),
-                         callback, callback_data] {
-    Common::HttpRequest http_request;
-    Common::HttpRequest::Response http_response;
-    if (!post_data.empty())
-    {
-      http_response = http_request.Post(url, post_data, USER_AGENT_HEADER,
-                                        Common::HttpRequest::AllowedReturnCodes::All);
-    }
-    else
-    {
-      http_response =
-          http_request.Get(url, USER_AGENT_HEADER, Common::HttpRequest::AllowedReturnCodes::All);
-    }
+  auto& instance = AchievementManager::GetInstance();
 
-    rc_api_server_response_t server_response;
-    if (http_response.has_value() && http_response->size() > 0)
-    {
-      server_response.body = reinterpret_cast<const char*>(http_response->data());
-      server_response.body_length = http_response->size();
-      server_response.http_status_code = http_request.GetLastResponseCode();
-    }
-    else if (instance.TryDeferSubmission(url, post_data))
-    {
-      // The server couldn't be reached at all; the offline queue takes over.
-      RespondDeferred(callback, callback_data);
-      return;
-    }
-    else
-    {
-      static constexpr char error_message[] = "Failed HTTP request.";
-      server_response.body = error_message;
-      server_response.body_length = sizeof(error_message);
-      server_response.http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
-    }
+  // Known to be offline: queue unlocks and leaderboard entries without waiting for a timeout.
+  if (!instance.m_network_available &&
+      instance.TryDeferSubmission(request.url, request.post_data))
+  {
+    RespondDeferred(request.callback, request.callback_data);
+    return;
+  }
 
-    callback(&server_response, callback_data);
+  using Common::HttpRequest;
+
+  static constexpr auto timeout = std::chrono::milliseconds{3000};
+  HttpRequest http_request{timeout, [&](auto...) { return !request.stoken.stop_requested(); }};
+
+  HttpRequest::Response http_response;
+  if (!request.post_data.empty())
+  {
+    http_response = http_request.Post(request.url, request.post_data, USER_AGENT_HEADER,
+                                      HttpRequest::AllowedReturnCodes::All);
+  }
+  else
+  {
+    http_response =
+        http_request.Get(request.url, USER_AGENT_HEADER, HttpRequest::AllowedReturnCodes::All);
+  }
+
+  if (http_response.has_value() && !http_response->empty())
+  {
+    server_response.body = reinterpret_cast<const char*>(http_response->data());
+    server_response.body_length = http_response->size();
+    server_response.http_status_code = http_request.GetLastResponseCode();
+
+    request.callback(&server_response, request.callback_data);
 
     // Reaching the server proves the connection works, so anything left in the offline queue
     // (for example from an earlier session) can go out now.
     if (server_response.http_status_code == 200)
       instance.FlushDeferredSubmissions();
-  });
+  }
+  else if (instance.TryDeferSubmission(request.url, request.post_data))
+  {
+    // The server couldn't be reached at all; the offline queue takes over.
+    RespondDeferred(request.callback, request.callback_data);
+  }
+  else
+  {
+    const auto error_message =
+        fmt::format("Failed HTTP request: {}", http_request.GetLastResponseCode());
+    server_response.body = error_message.data();
+    server_response.body_length = error_message.size();
+    server_response.http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+
+    request.callback(&server_response, request.callback_data);
+  }
 }
 
 bool AchievementManager::TryDeferSubmission(const std::string& url, const std::string& post_data)

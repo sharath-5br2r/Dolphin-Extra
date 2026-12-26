@@ -20,6 +20,8 @@ add_library(inputcommon
   ${input}
   InputProfile.cpp
   InputProfile.h
+  Keyboard.cpp
+  Keyboard.h
   ControllerEmu/ControllerEmu.cpp
   ControllerEmu/ControllerEmu.h
   ControllerEmu/StickGate.cpp

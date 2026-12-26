@@ -34,6 +34,7 @@ Updater::Updater(QWidget* parent, std::string update_track, std::string version_
       m_skipped_version(std::move(skipped_version)), m_check_type(check_type)
 {
   connect(this, &QThread::finished, this, &QObject::deleteLater);
+  start();
 }
 
 void Updater::run()
