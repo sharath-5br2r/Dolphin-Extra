@@ -1,7 +1,8 @@
 dolphin_fetchcontent_declare(
   zlib-ng
   GIT_REPOSITORY https://github.com/zlib-ng/zlib-ng.git
-  GIT_TAG 12731092979c6d07f42da27da673a9f6c7b13586 # 2.3.3
+  GIT_TAG master
+  #GIT_TAG 12731092979c6d07f42da27da673a9f6c7b13586 # 2.3.3
 )
 
 set(BUILD_TESTING OFF)

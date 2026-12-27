@@ -2,7 +2,8 @@ dolphin_fetchcontent_declare(
   glslang
   GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
   GIT_SHALLOW TRUE
-  GIT_TAG d1af4663be4afac702c852479b233a93272165b9 # 16.7.0
+  GIT_TAG master
+  #GIT_TAG d1af4663be4afac702c852479b233a93272165b9 # 16.7.0
 )
 
 set(ENABLE_PCH OFF)
