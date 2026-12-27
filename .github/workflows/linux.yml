@@ -126,6 +126,7 @@ jobs:
             -DCMAKE_CXX_FLAGS_RELEASE="-O3 -g -flto=thin -DNDEBUG ${{ matrix.extra_cflags }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-flto=thin -fuse-ld=lld" \
             -DUSE_SYSTEM_LIBS=OFF \
+            -DUSE_SYSTEM_QT6=ON \
             -DENCODE_FRAMEDUMPS=OFF \
             -DENABLE_LLVM=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \

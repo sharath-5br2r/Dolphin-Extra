@@ -7,6 +7,7 @@ import argparse
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +39,7 @@ PINNED_SUBMODULES: dict[str, str] = {
 GENERIC_TAG_RE = re.compile(r"^(?:v|release-)?\d+(?:\.\d+)+$")
 GIT_REPO_RE = re.compile(r"^\s*GIT_REPOSITORY\s+(\S+)", re.MULTILINE)
 GIT_TAG_RE = re.compile(r"^([ \t]*GIT_TAG[ \t]+)(\S+)", re.MULTILINE)
+MAX_TAG_AGE_DAYS = 180
 
 
 def version_key(tag: str) -> tuple[int, ...]:
@@ -137,6 +139,20 @@ def get_submodules() -> list[tuple[str, str]]:
     return submodules
 
 
+def is_tag_stale(repo_path: str, tag: str, max_age_days: int = MAX_TAG_AGE_DAYS) -> bool:
+    result = subprocess.run(
+        ["git", "-C", repo_path, "log", "-1", "--format=%ct", tag],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        return False
+    tag_timestamp = int(result.stdout.strip())
+    age_days = (time.time() - tag_timestamp) / 86400
+    return age_days > max_age_days
+
+
 def update_submodules(dry_run: bool) -> None:
     submodules = get_submodules()
     if not submodules:
@@ -151,9 +167,8 @@ def update_submodules(dry_run: bool) -> None:
         latest_tag = get_latest_tag(url, GENERIC_TAG_RE)
         if latest_tag:
             if dry_run:
-                print(f"[dry]  {path}: would checkout tag {latest_tag}")
+                print(f"[dry]  {path}: would fetch tag {latest_tag} (or --remote if >{MAX_TAG_AGE_DAYS}d old)")
                 continue
-            print(f"[tag]  {path}: updating to {latest_tag}...")
             fetch = subprocess.run(
                 ["git", "-C", path, "fetch", "--depth=1", "origin", "tag", latest_tag],
                 cwd=REPO_ROOT,
@@ -161,10 +176,20 @@ def update_submodules(dry_run: bool) -> None:
             if fetch.returncode != 0:
                 print(f"[warn] {path}: failed to fetch tag {latest_tag}")
                 continue
-            subprocess.run(
-                ["git", "-C", path, "checkout", latest_tag],
-                cwd=REPO_ROOT,
-            )
+            if is_tag_stale(path, latest_tag):
+                print(f"[head] {path}: tag {latest_tag} is older than {MAX_TAG_AGE_DAYS} days, updating --remote --depth=1...")
+                res = subprocess.run(
+                    ["git", "submodule", "update", "--remote", "--depth=1", path],
+                    cwd=REPO_ROOT,
+                )
+                if res.returncode != 0:
+                    print(f"[warn] {path}: failed to update")
+            else:
+                print(f"[tag]  {path}: updating to {latest_tag}...")
+                subprocess.run(
+                    ["git", "-C", path, "checkout", latest_tag],
+                    cwd=REPO_ROOT,
+                )
         else:
             if dry_run:
                 print(f"[dry]  {path}: no release tag found, would update --remote --depth=1")
