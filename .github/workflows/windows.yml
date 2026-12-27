@@ -158,10 +158,40 @@ jobs:
 
           # librclone is statically linked into Dolphin executable
 
-          # Ensure SDL3.dll is copied into binary directory if generated during build
-          $SDL3_DLL = Get-ChildItem -Path "${{ github.workspace }}\build" -Filter "SDL3.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($SDL3_DLL -and -not (Test-Path "$BIN_PATH\SDL3.dll")) {
-            Copy-Item -Force $SDL3_DLL.FullName "$BIN_PATH\SDL3.dll"
+          # Ensure SDL3.dll is copied into binary directory
+          if (-not (Test-Path "$BIN_PATH\SDL3.dll")) {
+            $SDL3_SEARCH_PATHS = @(
+              "${{ github.workspace }}\build",
+              "${{ steps.sdl.outputs.prefix }}",
+              "$env:SDL3_ROOT"
+            ) | Where-Object { $_ -and (Test-Path $_) }
+            foreach ($searchPath in $SDL3_SEARCH_PATHS) {
+              $SDL3_DLL = Get-ChildItem -Path $searchPath -Filter "SDL3.dll" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($SDL3_DLL) {
+                Copy-Item -Force $SDL3_DLL.FullName "$BIN_PATH\SDL3.dll"
+                Write-Host "Copied SDL3.dll from $($SDL3_DLL.FullName)"
+                break
+              }
+            }
+          }
+
+          # Deploy Qt runtime DLLs and plugins next to Dolphin.exe
+          $WINDEPLOYQT = Join-Path $env:QT_ROOT_DIR "bin\windeployqt.exe"
+          if (Test-Path $WINDEPLOYQT) {
+            Write-Host "Running windeployqt: $WINDEPLOYQT"
+            & $WINDEPLOYQT --release --no-compiler-runtime --no-translations "$BIN_PATH\Dolphin.exe"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Error "windeployqt failed with exit code $LASTEXITCODE"
+              exit 1
+            }
+          } else {
+            Write-Error "windeployqt.exe not found at $WINDEPLOYQT"
+            exit 1
+          }
+
+          # Do not bundle tests in release artifacts
+          if (Test-Path "$BIN_PATH\Tests") {
+            Remove-Item -Recurse -Force "$BIN_PATH\Tests"
           }
 
           # Create FIX-VCRUNTIME140-ERROR.txt

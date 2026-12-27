@@ -166,6 +166,8 @@ jobs:
           cd $GITHUB_WORKSPACE
           mkdir -p squashfs-root
           cp -a build/install/usr $GITHUB_WORKSPACE/squashfs-root/
+          # Do not bundle tests in release artifacts
+          find "$GITHUB_WORKSPACE/squashfs-root" -type d -iname "tests" -exec rm -rf {} +
           for pdir in "$GITHUB_WORKSPACE"/squashfs-root/usr/lib/*/plugins "$GITHUB_WORKSPACE"/squashfs-root/usr/lib/plugins; do
             if [ -d "$pdir" ]; then
               mkdir -p "$GITHUB_WORKSPACE/squashfs-root/usr/plugins"
