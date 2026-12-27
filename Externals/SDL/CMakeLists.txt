@@ -33,7 +33,7 @@ endif()
 dolphin_fetchcontent_declare(
   SDL
   GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-  GIT_TAG master
+  GIT_TAG release-3.4.22
   #GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf # 3.4.22
   GIT_SHALLOW TRUE
 )
