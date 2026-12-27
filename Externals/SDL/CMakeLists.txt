@@ -1,5 +1,10 @@
-set(SDL_SHARED OFF)
-set(SDL_STATIC ON)
+if(WIN32)
+  set(SDL_SHARED ON)
+  set(SDL_STATIC OFF)
+else()
+  set(SDL_SHARED OFF)
+  set(SDL_STATIC ON)
+endif()
 set(SDL_TEST_LIBRARY OFF)
 set(SDL_TESTS OFF)
 set(SDL_DISABLE_INSTALL ON)
@@ -28,7 +33,8 @@ endif()
 dolphin_fetchcontent_declare(
   SDL
   GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-  GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf # 3.4.22
+  GIT_TAG release-3.4.22
+  #GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf # 3.4.22
   GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(SDL)

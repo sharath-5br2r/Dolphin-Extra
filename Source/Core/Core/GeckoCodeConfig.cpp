@@ -15,6 +15,41 @@
 
 namespace Gecko
 {
+bool isNightStadiumLocal = false;
+bool isNightStadiumNetplay = false;
+void setNightStadiumLocal(bool is_night)
+{
+  isNightStadiumLocal = is_night;
+}
+void setNightStadiumNetplay(bool is_night)
+{
+  isNightStadiumNetplay = is_night;
+}
+
+bool isDisableReplaysLocal = false;
+bool isDisableReplaysNetplay = false;
+void setDisableReplaysLocal(bool disable)
+{
+  isDisableReplaysLocal = disable;
+}
+void setDisableReplaysNetplay(bool disable)
+{
+  isDisableReplaysNetplay = disable;
+}
+
+void resetNetplayGameOptions()
+{
+  isNightStadiumNetplay = false;
+  isDisableReplaysNetplay = false;
+}
+
+bool isLoadingFromHUD = false;
+MSBQuickMatchGameState HUDState{};
+void setFastResetFromHUD(bool load_from_hud)
+{
+  isLoadingFromHUD = load_from_hud;
+}
+
 std::expected<std::vector<GeckoCode>, int> DownloadCodes(std::string_view gametdb_id)
 {
   // codes.rc24.xyz is a mirror of the now defunct geckocodes.org.

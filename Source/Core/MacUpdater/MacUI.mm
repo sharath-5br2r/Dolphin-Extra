@@ -145,18 +145,11 @@ bool UI::IsTestMode()
   return false;
 }
 
-bool Platform::VersionCheck(const std::vector<TodoList::UpdateOp>& to_update,
-                            const std::string& install_base_path, const std::string& temp_dir)
+bool Platform::VersionCheck(const std::string& staged_root, const std::string& install_base_path)
 {
-  const auto op_it = std::ranges::find(to_update, "Dolphin.app/Contents/Info.plist",
-                                       &TodoList::UpdateOp::filename);
-  if (op_it == to_update.cend())
-    return true;
+  std::string plist_path = staged_root + "/Dolphin.app/Contents/Info.plist";
 
-  const auto op = *op_it;
-  std::string plist_path = temp_dir + "/" + HexEncode(op.new_hash.data(), op.new_hash.size());
-
-  NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithCString:plist_path.c_str()]];
+  NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:plist_path.c_str()]];
   if (!data)
   {
     LogToFile("Failed to read %s, skipping platform version check.\n", plist_path.c_str());
@@ -183,7 +176,9 @@ bool Platform::VersionCheck(const std::vector<TodoList::UpdateOp>& to_update,
 
   NSArray* components = [min_version_str componentsSeparatedByString:@"."];
   NSOperatingSystemVersion next_version{
-      [components[0] integerValue], [components[1] integerValue], [components[2] integerValue]};
+      components.count > 0 ? [components[0] integerValue] : 0,
+      components.count > 1 ? [components[1] integerValue] : 0,
+      components.count > 2 ? [components[2] integerValue] : 0};
 
   LogToFile("Platform version check: next_version=%ld.%ld.%ld\n", (long)next_version.majorVersion,
             (long)next_version.minorVersion, (long)next_version.patchVersion);

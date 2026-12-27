@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.DolphinEmu.dolphin-emu</id>
+  <name>Dolphin Extra</name>
+  <summary>GameCube and Wii emulator with fork enhancements</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <description>
+    <p>Dolphin Extra is an unofficial fork of Dolphin for GameCube and Wii emulation.</p>
+  </description>
+  <releases>
+    <release version="PLACEHOLDER" date="PLACEHOLDER"/>
+  </releases>
+  <url type="homepage">https://github.com/sharath-5br2r/Dolphin-Extra</url>
+</component>

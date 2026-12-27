@@ -18,6 +18,7 @@
 #include <fmt/format.h>
 
 #include "Common/Assert.h"
+#include "Common/TimeUtil.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
 #include "Common/Config/Config.h"
@@ -155,7 +156,7 @@ std::string MovieManager::GetRTCDisplay() const
   using ExpansionInterface::CEXIIPL;
 
   const time_t current_time = CEXIIPL::GetEmulatedTime(m_system, CEXIIPL::UNIX_EPOCH);
-  const tm gm_time = fmt::gmtime(current_time);
+  const tm gm_time = Common::LocalTime(current_time).value_or(std::tm{});
 
   // Use current locale for formatting time, as fmt is locale-agnostic by default.
   // Using L for locale-dependent formatting.
@@ -1355,8 +1356,8 @@ void MovieManager::SaveRecording(const std::string& filename)
 void MovieManager::GetSettings()
 {
   using ExpansionInterface::EXIDeviceType;
-  const EXIDeviceType slot_a_type = Config::Get(Config::MAIN_SLOT_A);
-  const EXIDeviceType slot_b_type = Config::Get(Config::MAIN_SLOT_B);
+  const EXIDeviceType slot_a_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_A);
+  const EXIDeviceType slot_b_type = Core::isTagSetActive() ? EXIDeviceType::None : Config::Get(Config::MAIN_SLOT_B);
   const bool slot_a_has_raw_memcard = slot_a_type == EXIDeviceType::MemoryCard;
   const bool slot_a_has_gci_folder = slot_a_type == EXIDeviceType::MemoryCardFolder;
   const bool slot_b_has_raw_memcard = slot_b_type == EXIDeviceType::MemoryCard;

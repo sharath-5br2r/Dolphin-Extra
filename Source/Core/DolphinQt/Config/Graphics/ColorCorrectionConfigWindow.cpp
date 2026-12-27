@@ -1,198 +1,127 @@
-// Copyright 2023 Dolphin Emulator Project
+// Copyright 2026 Dolphin Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DolphinQt/Config/Graphics/ColorCorrectionConfigWindow.h"
 
+#include <array>
+#include <span>
+#include <utility>
+
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
-#include <QRadioButton>
+#include <QSlider>
+#include <QVBoxLayout>
 
 #include "Core/Config/GraphicsSettings.h"
 
-#include "DolphinQt/Config/ConfigControls/ConfigBool.h"
-#include "DolphinQt/Config/ConfigControls/ConfigChoice.h"
-#include "DolphinQt/Config/ConfigControls/ConfigFloatSlider.h"
-#include "DolphinQt/QtUtils/WrapInScrollArea.h"
+#include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
+
+#include "VideoCommon/VideoConfig.h"
+
+namespace
+{
+QSlider* CreateFloatSlider(float minimum, float maximum, float step)
+{
+  auto* const slider = new QSlider(Qt::Horizontal);
+  slider->setRange(0, ConfigWidget::FloatSliderRange{minimum, maximum, step}.MaximumPosition());
+  return slider;
+}
+}  // namespace
 
 ColorCorrectionConfigWindow::ColorCorrectionConfigWindow(QWidget* parent) : QDialog(parent)
 {
   setWindowTitle(tr("Color Correction Configuration"));
+  resize(640, 480);
 
-  Create();
-  ConnectWidgets();
-}
-
-void ColorCorrectionConfigWindow::Create()
-{
-  static const char TR_COLOR_SPACE_CORRECTION_DESCRIPTION[] = QT_TR_NOOP(
-      "Converts the colors from the color spaces that GC/Wii were meant to work with to "
-      "sRGB/Rec.709.<br><br>There's no way of knowing what exact color space games were meant for, "
-      "given there were multiple standards and most games didn't acknowledge them, so it's not "
-      "correct to assume a format from the game disc region. Just pick the one that looks more "
-      "natural to you, or match it with the region the game was developed in.<br><br>HDR output is "
-      "required to show all the colors from the PAL and NTSC-J color "
-      "spaces.<br><br><dolphin_emphasis>If unsure, leave this unchecked.</dolphin_emphasis>");
-  static const char TR_GAME_GAMMA_DESCRIPTION[] = QT_TR_NOOP(
-      "NTSC-M and NTSC-J target gamma ~2.2. PAL targets gamma ~2.8.<br>None of the two were "
-      "necessarily followed by games or TVs.<br>2.35 is a good generic value for all "
-      "regions.<br><br>If a game allows you to chose a gamma value, match it "
-      "here.<br><br><dolphin_emphasis>If unsure, leave this at 2.35.</dolphin_emphasis>");
-  static const char TR_GAMMA_CORRECTION_DESCRIPTION[] = QT_TR_NOOP(
-      "Converts the gamma from what the game targeted to what your current SDR display "
-      "targets.<br>Monitors often target sRGB. TVs often target 2.2.<br><br><dolphin_emphasis>If "
-      "unsure, leave this unchecked.</dolphin_emphasis>");
-  static const char TR_HDR_PAPER_WHITE_NITS_DESCRIPTION[] = QT_TR_NOOP(
-      "Controls the base luminance of a paper white surface in nits. Useful for adjusting to "
-      "different environmental lighting conditions when using a HDR display.<br><br>HDR output is "
-      "required for this setting to take effect.<br><br><dolphin_emphasis>If unsure, leave this at "
-      "203.</dolphin_emphasis>");
-
-  // Color Space:
-
-  auto* const color_space_box = new QGroupBox(tr("Color Space"));
-  auto* const color_space_layout = new QGridLayout();
-  color_space_layout->setColumnStretch(1, 1);
-  color_space_box->setLayout(color_space_layout);
-
-  m_correct_color_space =
-      new ConfigBool(tr("Correct Color Space"), Config::GFX_CC_CORRECT_COLOR_SPACE);
+  auto* const color_space_box = new QGroupBox(tr("Color Space"), this);
+  auto* const color_space_layout = new QGridLayout(color_space_box);
+  m_correct_color_space = new QCheckBox(tr("Correct Color Space"), color_space_box);
+  m_game_color_space = new QComboBox(color_space_box);
   color_space_layout->addWidget(m_correct_color_space, 0, 0, 1, 2);
-  m_correct_color_space->SetDescription(tr(TR_COLOR_SPACE_CORRECTION_DESCRIPTION));
-
-  // "ColorCorrectionRegion"
-  const QStringList game_color_space_enum{tr("NTSC-M (SMPTE 170M)"), tr("NTSC-J (ARIB TR-B9)"),
-                                          tr("PAL (EBU)")};
-
-  m_game_color_space = new ConfigChoice(game_color_space_enum, Config::GFX_CC_GAME_COLOR_SPACE);
-  color_space_layout->addWidget(new QLabel(tr("Game Color Space:")), 1, 0);
+  color_space_layout->addWidget(new QLabel(tr("Game Color Space:"), color_space_box), 1, 0);
   color_space_layout->addWidget(m_game_color_space, 1, 1);
+  ConfigWidget::Bind(m_correct_color_space, Config::GFX_CC_CORRECT_COLOR_SPACE);
 
-  m_game_color_space->setEnabled(m_correct_color_space->isChecked());
+  const std::array<std::pair<QString, ColorCorrectionRegion>, 3> color_space_options{{
+      {tr("NTSC-M (SMPTE 170M)"), ColorCorrectionRegion::SMPTE_NTSCM},
+      {tr("NTSC-J (ARIB TR-B9)"), ColorCorrectionRegion::SYSTEMJ_NTSCJ},
+      {tr("PAL (EBU)"), ColorCorrectionRegion::EBU_PAL},
+  }};
+  ConfigWidget::BindMapped(m_game_color_space, Config::GFX_CC_GAME_COLOR_SPACE,
+                           std::span<const std::pair<QString, ColorCorrectionRegion>>{
+                               color_space_options});
 
-  // Gamma:
-
-  auto* const gamma_box = new QGroupBox(tr("Gamma"));
-  auto* const gamma_layout = new QGridLayout();
-  gamma_box->setLayout(gamma_layout);
-
-  m_game_gamma = new ConfigFloatSlider(Config::GFX_CC_GAME_GAMMA_MIN, Config::GFX_CC_GAME_GAMMA_MAX,
-                                       Config::GFX_CC_GAME_GAMMA, 0.01f);
-  gamma_layout->addWidget(new QLabel(tr("Game Gamma:")), 0, 0);
+  auto* const gamma_box = new QGroupBox(tr("Gamma"), this);
+  auto* const gamma_layout = new QGridLayout(gamma_box);
+  m_game_gamma = CreateFloatSlider(Config::GFX_CC_GAME_GAMMA_MIN,
+                                   Config::GFX_CC_GAME_GAMMA_MAX, 0.01f);
+  m_game_gamma_value = new QLabel(gamma_box);
+  gamma_layout->addWidget(new QLabel(tr("Game Gamma:"), gamma_box), 0, 0);
   gamma_layout->addWidget(m_game_gamma, 0, 1);
-  m_game_gamma->SetTitle(tr("Game Gamma"));
-  m_game_gamma->SetDescription(tr(TR_GAME_GAMMA_DESCRIPTION));
-  m_game_gamma_value = new QLabel();
   gamma_layout->addWidget(m_game_gamma_value, 0, 2);
+  const auto game_gamma = ConfigWidget::BindFloat(
+      m_game_gamma, Config::GFX_CC_GAME_GAMMA, Config::GFX_CC_GAME_GAMMA_MIN,
+      Config::GFX_CC_GAME_GAMMA_MAX, 0.01f);
+  ConfigWidget::MirrorFloatValue(m_game_gamma_value, game_gamma, QStringLiteral("%.2f"));
 
-  m_correct_gamma = new ConfigBool(tr("Correct SDR Gamma"), Config::GFX_CC_CORRECT_GAMMA);
-  gamma_layout->addWidget(m_correct_gamma, 1, 0, 1, 2);
-  m_correct_gamma->SetDescription(tr(TR_GAMMA_CORRECTION_DESCRIPTION));
-
-  auto* const gamma_target_box = new QGroupBox(tr("SDR Display Gamma Target"));
-  auto* const gamma_target_layout = new QGridLayout();
-  gamma_target_box->setLayout(gamma_target_layout);
-
-  m_sdr_display_target_srgb = new QRadioButton(tr("sRGB"));
-  m_sdr_display_target_custom = new QRadioButton(tr("Custom:"));
+  m_correct_gamma = new QCheckBox(tr("Correct SDR Gamma"), gamma_box);
+  m_sdr_display_gamma_srgb = new QCheckBox(tr("Use sRGB SDR Display Gamma"), gamma_box);
   m_sdr_display_custom_gamma =
-      new ConfigFloatSlider(Config::GFX_CC_DISPLAY_GAMMA_MIN, Config::GFX_CC_DISPLAY_GAMMA_MAX,
-                            Config::GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA, 0.01f);
-  m_sdr_display_custom_gamma_value = new QLabel();
+      CreateFloatSlider(Config::GFX_CC_DISPLAY_GAMMA_MIN, Config::GFX_CC_DISPLAY_GAMMA_MAX,
+                        0.01f);
+  m_sdr_display_custom_gamma_value = new QLabel(gamma_box);
+  gamma_layout->addWidget(m_correct_gamma, 1, 0, 1, 3);
+  gamma_layout->addWidget(m_sdr_display_gamma_srgb, 2, 0, 1, 3);
+  gamma_layout->addWidget(new QLabel(tr("Custom SDR Display Gamma:"), gamma_box), 3, 0);
+  gamma_layout->addWidget(m_sdr_display_custom_gamma, 3, 1);
+  gamma_layout->addWidget(m_sdr_display_custom_gamma_value, 3, 2);
+  ConfigWidget::Bind(m_correct_gamma, Config::GFX_CC_CORRECT_GAMMA);
+  ConfigWidget::Bind(m_sdr_display_gamma_srgb, Config::GFX_CC_SDR_DISPLAY_GAMMA_SRGB);
+  const auto display_gamma = ConfigWidget::BindFloat(
+      m_sdr_display_custom_gamma, Config::GFX_CC_SDR_DISPLAY_CUSTOM_GAMMA,
+      Config::GFX_CC_DISPLAY_GAMMA_MIN, Config::GFX_CC_DISPLAY_GAMMA_MAX, 0.01f);
+  ConfigWidget::MirrorFloatValue(m_sdr_display_custom_gamma_value, display_gamma,
+                                 QStringLiteral("%.2f"));
 
-  gamma_target_layout->addWidget(m_sdr_display_target_srgb, 0, 0);
-  gamma_target_layout->addWidget(m_sdr_display_target_custom, 1, 0);
-  gamma_target_layout->addWidget(m_sdr_display_custom_gamma, 1, 1);
-  gamma_target_layout->addWidget(m_sdr_display_custom_gamma_value, 1, 2);
-
-  gamma_layout->addWidget(gamma_target_box, 2, 0, 1, 3);
-
-  m_sdr_display_target_srgb->setEnabled(m_correct_gamma->isChecked());
-  m_sdr_display_target_srgb->setChecked(Config::Get(Config::GFX_CC_SDR_DISPLAY_GAMMA_SRGB));
-
-  m_sdr_display_target_custom->setEnabled(m_correct_gamma->isChecked());
-  m_sdr_display_target_custom->setChecked(!m_sdr_display_target_srgb->isChecked());
-
-  m_sdr_display_custom_gamma->setEnabled(m_correct_gamma->isChecked() &&
-                                         m_sdr_display_target_custom->isChecked());
-
-  m_game_gamma_value->setText(QString::asprintf("%.2f", m_game_gamma->GetValue()));
-  m_sdr_display_custom_gamma_value->setText(
-      QString::asprintf("%.2f", m_sdr_display_custom_gamma->GetValue()));
-
-  // HDR:
-
-  auto* const hdr_box = new QGroupBox(tr("HDR"));
-  auto* const hdr_layout = new QGridLayout();
-  hdr_box->setLayout(hdr_layout);
-
-  m_hdr_paper_white_nits = new ConfigFloatSlider(Config::GFX_CC_HDR_PAPER_WHITE_NITS_MIN,
-                                                 Config::GFX_CC_HDR_PAPER_WHITE_NITS_MAX,
-                                                 Config::GFX_CC_HDR_PAPER_WHITE_NITS, 1.f);
-  hdr_layout->addWidget(new QLabel(tr("HDR Paper White Nits:")), 0, 0);
+  auto* const hdr_box = new QGroupBox(tr("HDR"), this);
+  auto* const hdr_layout = new QGridLayout(hdr_box);
+  m_hdr_paper_white_nits =
+      CreateFloatSlider(Config::GFX_CC_HDR_PAPER_WHITE_NITS_MIN,
+                        Config::GFX_CC_HDR_PAPER_WHITE_NITS_MAX, 1.0f);
+  m_hdr_paper_white_nits_value = new QLabel(hdr_box);
+  hdr_layout->addWidget(new QLabel(tr("HDR Paper White Nits:"), hdr_box), 0, 0);
   hdr_layout->addWidget(m_hdr_paper_white_nits, 0, 1);
-  m_hdr_paper_white_nits->SetTitle(tr("HDR Paper White Nits"));
-  m_hdr_paper_white_nits->SetDescription(tr(TR_HDR_PAPER_WHITE_NITS_DESCRIPTION));
-  m_hdr_paper_white_nits_value = new QLabel();
   hdr_layout->addWidget(m_hdr_paper_white_nits_value, 0, 2);
+  const auto paper_white = ConfigWidget::BindFloat(
+      m_hdr_paper_white_nits, Config::GFX_CC_HDR_PAPER_WHITE_NITS,
+      Config::GFX_CC_HDR_PAPER_WHITE_NITS_MIN, Config::GFX_CC_HDR_PAPER_WHITE_NITS_MAX, 1.0f);
+  ConfigWidget::MirrorFloatValue(m_hdr_paper_white_nits_value, paper_white, QStringLiteral("%.0f"));
 
-  m_hdr_paper_white_nits_value->setText(
-      QString::asprintf("%.0f", m_hdr_paper_white_nits->GetValue()));
-
-  // Other:
-
-  m_button_box = new QDialogButtonBox(QDialogButtonBox::Close);
-
-  auto* layout = new QVBoxLayout(this);
-  layout->setAlignment(Qt::AlignTop);
+  auto* const button_box = new QDialogButtonBox(QDialogButtonBox::Close, this);
+  auto* const layout = new QVBoxLayout(this);
   layout->addWidget(color_space_box);
   layout->addWidget(gamma_box);
   layout->addWidget(hdr_box);
-  layout->addStretch();
-  layout->addWidget(m_button_box);
+  layout->addWidget(button_box);
 
-  WrapInScrollArea(this, layout);
-  adjustSize();
+  connect(m_correct_color_space, &QCheckBox::toggled, this,
+          &ColorCorrectionConfigWindow::UpdateEnabledState);
+  connect(m_correct_gamma, &QCheckBox::toggled, this,
+          &ColorCorrectionConfigWindow::UpdateEnabledState);
+  connect(m_sdr_display_gamma_srgb, &QCheckBox::toggled, this,
+          &ColorCorrectionConfigWindow::UpdateEnabledState);
+  connect(button_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  UpdateEnabledState();
 }
 
-void ColorCorrectionConfigWindow::ConnectWidgets()
+void ColorCorrectionConfigWindow::UpdateEnabledState()
 {
-  connect(m_correct_color_space, &QCheckBox::toggled, this,
-          [this] { m_game_color_space->setEnabled(m_correct_color_space->isChecked()); });
-
-  connect(m_game_gamma, &ConfigFloatSlider::valueChanged, this, [this] {
-    m_game_gamma_value->setText(QString::asprintf("%.2f", m_game_gamma->GetValue()));
-  });
-
-  connect(m_correct_gamma, &QCheckBox::toggled, this, [this] {
-    // The "m_game_gamma" shouldn't be grayed out as it can still affect the color space correction
-
-    // For the moment we leave this enabled even when we are outputting in HDR
-    // (which means they'd have no influence on the final image),
-    // mostly because we don't have a simple way to determine if HDR is engaged from here
-    m_sdr_display_target_srgb->setEnabled(m_correct_gamma->isChecked());
-    m_sdr_display_target_custom->setEnabled(m_correct_gamma->isChecked());
-    m_sdr_display_custom_gamma->setEnabled(m_correct_gamma->isChecked() &&
-                                           m_sdr_display_target_custom->isChecked());
-  });
-
-  connect(m_sdr_display_target_srgb, &QRadioButton::toggled, this, [this] {
-    Config::SetBaseOrCurrent(Config::GFX_CC_SDR_DISPLAY_GAMMA_SRGB,
-                             m_sdr_display_target_srgb->isChecked());
-    m_sdr_display_custom_gamma->setEnabled(!m_sdr_display_target_srgb->isChecked());
-  });
-
-  connect(m_sdr_display_custom_gamma, &ConfigFloatSlider::valueChanged, this, [this] {
-    m_sdr_display_custom_gamma_value->setText(
-        QString::asprintf("%.2f", m_sdr_display_custom_gamma->GetValue()));
-  });
-
-  connect(m_hdr_paper_white_nits, &ConfigFloatSlider::valueChanged, this, [this] {
-    m_hdr_paper_white_nits_value->setText(
-        QString::asprintf("%.0f", m_hdr_paper_white_nits->GetValue()));
-  });
-
-  connect(m_button_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  m_game_color_space->setEnabled(m_correct_color_space->isChecked());
+  m_sdr_display_gamma_srgb->setEnabled(m_correct_gamma->isChecked());
+  m_sdr_display_custom_gamma->setEnabled(m_correct_gamma->isChecked() &&
+                                         !m_sdr_display_gamma_srgb->isChecked());
 }

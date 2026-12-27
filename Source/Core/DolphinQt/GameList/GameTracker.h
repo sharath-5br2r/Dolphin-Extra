@@ -39,7 +39,7 @@ public:
   void Start();
 
   void AddDirectory(const QString& dir);
-  void RemoveDirectory(const QString& dir);
+  void RemoveWatchedDirectory(const QString& dir);
   void RefreshAll();
   void PurgeCache();
 

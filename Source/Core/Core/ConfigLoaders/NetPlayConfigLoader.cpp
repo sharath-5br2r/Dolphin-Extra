@@ -223,7 +223,7 @@ public:
 #endif
 
     // Check To Override Client's Cheat Codes
-    if (m_settings.sync_codes && !m_settings.is_hosting)
+    if (!m_settings.is_hosting)
     {
       // Raise flag to use host's codes
       layer->Set(Config::SESSION_CODE_SYNC_OVERRIDE, true);

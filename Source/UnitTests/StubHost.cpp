@@ -66,6 +66,9 @@ bool Host_RendererIsFullscreen()
 {
   return false;
 }
+void Host_RendererUpdateCursor(bool)
+{
+}
 bool Host_TASInputHasFocus()
 {
   return false;

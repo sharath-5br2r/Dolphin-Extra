@@ -43,4 +43,22 @@ object WiiUtils {
 
     @JvmStatic
     external fun syncSdImageToSdFolder(): Boolean
+
+    @JvmStatic
+    external fun isForwarderInstalled(path: String): Boolean
+
+    @JvmStatic
+    external fun installForwarder(path: String): Boolean
+
+    @JvmStatic
+    external fun uninstallForwarder(path: String): Boolean
+
+    @JvmStatic
+    external fun repairChannels(): Boolean
+
+    @JvmStatic
+    external fun countVisibleChannels(): Int
+
+    @JvmStatic
+    external fun availableSlots(visibleCount: Int): Int
 }

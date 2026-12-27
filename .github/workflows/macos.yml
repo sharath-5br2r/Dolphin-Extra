@@ -1,0 +1,188 @@
+name: Build macos
+
+permissions: write-all
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  macos-build:
+    name: macos (${{ matrix.arch }})
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            osx_arch: x86_64
+            artifact_name: macos-x86_64-slice
+          - arch: arm64
+            osx_arch: arm64
+            artifact_name: macos-arm64-slice
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPRESS: true
+      CCACHE_COMPRESSLEVEL: 9
+      CCACHE_MAXSIZE: 200M
+    steps:
+      - name: Checkout master branch
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install Packages
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_ANALYTICS: 1
+        run: |
+          brew install ccache ninja gnu-sed libspng || (brew update && brew install ccache ninja gnu-sed libspng)
+
+      - name: Install Qt (macOS)
+        uses: sharath-5br2r/install-qt-action@master
+        with:
+          version: '6.12.*'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+
+      - uses: libsdl-org/setup-sdl@v1
+        id: sdl
+        with:
+          version: 3-latest
+
+      - name: Download Prebuilt MoltenVK
+        run: |
+          mkdir -p "$HOME/moltenvk/lib"
+          curl -sSfL "https://github.com/KhronosGroup/MoltenVK/releases/latest/download/MoltenVK-macos.tar" -o /tmp/MoltenVK-macos.tar
+          tar -xf /tmp/MoltenVK-macos.tar -C /tmp
+          cp /tmp/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib "$HOME/moltenvk/lib/"
+          chmod 755 "$HOME/moltenvk/lib/libMoltenVK.dylib"
+          rm -rf /tmp/MoltenVK-macos.tar /tmp/MoltenVK
+
+      - name: Prepare ccache timestamp
+        id: ccache_cache_timestamp
+        run: echo "timestamp=$(date -u "+%Y-%m-%d-%H;%M;%S")" >> $GITHUB_OUTPUT
+
+      - name: Cache ccache cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: macOS-${{ matrix.arch }}-ccache-${{ steps.ccache_cache_timestamp.outputs.timestamp }}
+          restore-keys: macOS-${{ matrix.arch }}-ccache
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '>=1.24'
+          check-latest: true
+
+      - name: Generate CMake Files
+        run: |
+          cmake -DCMAKE_OSX_ARCHITECTURES=${{ matrix.osx_arch }} \
+                -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.osx_arch }} \
+                -DCMAKE_SYSTEM_NAME=Darwin \
+                -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+                -DCMAKE_PREFIX_PATH="$HOME/moltenvk;${{ env.Qt6_DIR }}" \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DENABLE_AUTOUPDATE=ON \
+                -DDOLPHIN_RELEASE_BUILD=ON \
+                -DUSE_BUNDLED_MOLTENVK=OFF \
+                -DMACOS_CODE_SIGNING=OFF \
+                -DPOSTPROCESS_BUNDLE=ON \
+                -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
+                -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+                -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+                -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
+                -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+                -DUSE_SYSTEM_LIBS=OFF \
+                -DUSE_SYSTEM_SDL3=OFF \
+                -DBUILD_RUST_LIBS=OFF \
+                -GNinja \
+                -B build .
+
+      - name: Build Dolphin (${{ matrix.arch }})
+        working-directory: build
+        run: |
+          ccache -z
+          ninja dolphin-emu build_final_bundle
+          ccache -s
+
+      - name: Upload slice artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: build/Binaries/DolphinQt.app/Contents/MacOS/DolphinQt
+          retention-days: 1
+
+      - name: Archive app bundle structure
+        if: matrix.arch == 'x86_64'
+        run: tar -cf macos-app-structure.tar -C build/Binaries Dolphin.app
+
+      - name: Upload app bundle structure artifact
+        if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-app-structure
+          path: macos-app-structure.tar
+          retention-days: 1
+
+  macos-universal:
+    name: macos (universal lipo)
+    needs: macos-build
+    runs-on: macos-15-intel
+    steps:
+      - name: Download x86_64 slice
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-x86_64-slice
+          path: slices/x86_64
+
+      - name: Download app bundle structure
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-app-structure
+          path: .
+
+      - name: Extract app bundle structure
+        run: |
+          mkdir -p build/Binaries
+          tar -xf macos-app-structure.tar -C build/Binaries
+
+      - name: Download arm64 slice
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64-slice
+          path: slices/arm64
+
+      - name: Lipo universal binary
+        run: |
+          lipo -create slices/x86_64/DolphinQt \
+                       slices/arm64/DolphinQt \
+                       -o build/Binaries/Dolphin.app/Contents/MacOS/Dolphin.universal
+          mv build/Binaries/Dolphin.app/Contents/MacOS/Dolphin.universal \
+             build/Binaries/Dolphin.app/Contents/MacOS/Dolphin
+
+      - name: Prepare Build Artifacts
+        id: create-artifact
+        run: |
+          VERSION="${{ inputs.version }}"
+          ARCHIVE_NAME="dolphin-extra-macos-${VERSION}-universal"
+          ditto -c -k --sequesterRsrc --keepParent build/Binaries/Dolphin.app "${ARCHIVE_NAME}.zip"
+          mkdir -p artifact
+          mv "${ARCHIVE_NAME}.zip" artifact/
+          echo "name=$ARCHIVE_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-universal-build
+          path: "./artifact/*.zip"
+          retention-days: 1

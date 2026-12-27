@@ -43,6 +43,7 @@
 #include "Common/ChunkFile.h"
 #include "Common/CommonTypes.h"
 #include "Common/Logging/Log.h"
+#include "Common/FloatUtils.h"
 
 #include "Core/Core.h"
 #include "Core/HW/CPU.h"
@@ -225,7 +226,7 @@ T MMU::ReadFromHardware(u32 em_address)
       (IsOpcodeFlag(flag) ? m_ppc_state.msr.IR.Value() : m_ppc_state.msr.DR.Value()))
   {
     auto translated_addr = TranslateAddress<flag>(em_address);
-    if (!translated_addr.Success())
+    if (!translated_addr.Pass())
     {
       if (flag == XCheckTLBFlag::Read)
         GenerateDSIException(em_address, false);
@@ -353,7 +354,7 @@ void MMU::WriteToHardware(u32 em_address, const u32 data, const u32 size)
   if (!never_translate && m_ppc_state.msr.DR)
   {
     auto translated_addr = TranslateAddress<flag>(em_address);
-    if (!translated_addr.Success())
+    if (!translated_addr.Pass())
     {
       if (flag == XCheckTLBFlag::Write)
         GenerateDSIException(em_address, true);
@@ -546,7 +547,7 @@ TryReadInstResult MMU::TryReadInstruction(u32 address)
   if (m_ppc_state.msr.IR)
   {
     auto tlb_addr = TranslateAddress<XCheckTLBFlag::Opcode>(address);
-    if (!tlb_addr.Success())
+    if (!tlb_addr.Pass())
     {
       return TryReadInstResult{false, false, 0, 0};
     }
@@ -913,7 +914,7 @@ template <XCheckTLBFlag flag>
 bool MMU::IsEffectiveRAMAddress(const u32 address)
 {
   const auto translate_address = TranslateAddress<flag>(address);
-  return translate_address.Success() && IsPhysicalRAMAddress(translate_address.address);
+  return translate_address.Pass() && IsPhysicalRAMAddress(translate_address.address);
 }
 
 bool MMU::HostIsRAMAddress(const Core::CPUThreadGuard& guard, u32 address,
@@ -1211,7 +1212,7 @@ TranslateResult MMU::JitCache_TranslateAddress(u32 address)
 
   // TODO: We shouldn't use FLAG_OPCODE if the caller is the debugger.
   const auto tlb_addr = TranslateAddress<XCheckTLBFlag::Opcode>(address);
-  if (!tlb_addr.Success())
+  if (!tlb_addr.Pass())
     return TranslateResult{};
 
   const bool from_bat = tlb_addr.result == TranslateAddressResultEnum::BAT_TRANSLATED;
@@ -2070,7 +2071,7 @@ MMU::TranslateAddressResult MMU::TranslateAddress(u32 address)
 std::optional<u32> MMU::GetTranslatedAddress(u32 address)
 {
   auto result = TranslateAddress<XCheckTLBFlag::NoException>(address);
-  if (!result.Success())
+  if (!result.Pass())
   {
     return std::nullopt;
   }
@@ -2111,5 +2112,15 @@ void WriteU32SwapFromJit(MMU& mmu, u32 var, u32 address)
 void WriteU64SwapFromJit(MMU& mmu, u64 var, u32 address)
 {
   mmu.Write_U64_Swap(var, address);
+}
+
+// Additional junk for my sanity
+float MMU::Read_F32(u32 address) {
+  return std::bit_cast<float>(Read<u32>(address));
+}
+
+void MMU::Write_F32(float var, u32 address) {
+  u32 uvar = std::bit_cast<u32>(var);
+  Write<u32>(uvar, address);
 }
 }  // namespace PowerPC
