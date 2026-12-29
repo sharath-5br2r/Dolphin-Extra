@@ -3,20 +3,21 @@
 
 #include "DolphinQt/Config/Mapping/GCMicrophone.h"
 
+#include <QCheckBox>
 #include <QComboBox>
-#include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 
+#include "Common/Assert.h"
+
 #include "InputCommon/InputConfig.h"
 
-#include "Common/Assert.h"
 #include "Core/Config/MainSettings.h"
 #include "Core/HW/GCPad.h"
 #include "Core/HW/GCPadEmu.h"
 
-#include "DolphinQt/Config/ConfigControls/ConfigBool.h"
+#include "DolphinQt/Config/Binder/ConfigWidgetBinder.h"
 #include "DolphinQt/QtUtils/CubebUtils.h"
 
 GCMicrophone::GCMicrophone(MappingWindow* window) : MappingWidget(window)
@@ -36,7 +37,8 @@ void GCMicrophone::CreateMainLayout()
   auto* const config_layout = new QHBoxLayout();
   ASSERT_MSG(CORE, index == 0 || index == 1, "Invalid GameCube microphone port {}", index);
 
-  auto* const mic_muted = new ConfigBool(tr("Mute"), Config::MAIN_GC_MIC_MUTED[index]);
+  auto* const mic_muted = new QCheckBox(tr("Mute"));
+  ConfigWidget::Bind(mic_muted, Config::MAIN_GC_MIC_MUTED[index]);
   mic_muted->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
   config_layout->addWidget(mic_muted);
 

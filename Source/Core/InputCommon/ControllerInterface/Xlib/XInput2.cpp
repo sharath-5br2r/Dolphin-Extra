@@ -3,9 +3,6 @@
 
 #include "InputCommon/ControllerInterface/Xlib/XInput2.h"
 
-#include <X11/XKBlib.h>
-#include <X11/extensions/XInput2.h>
-
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +13,9 @@
 #include "Common/Logging/Log.h"
 
 #include "Core/Host.h"
+
+#include "InputCommon/ControllerInterface/Xlib/XInput2.h"
+#include "InputCommon/XInput2Mouse.h"
 
 // This is an input plugin using the XInput 2.0 extension to the X11 protocol,
 // loosely based on the old XLib plugin. (Has nothing to do with the XInput
@@ -97,6 +97,8 @@ void InputBackend::PopulateDevices()
     return;
 
   const auto hwnd = wsi.render_window;
+
+  prime::InitXInput2Mouse(hwnd);
 
   Display* dpy = XOpenDisplay(nullptr);
 
@@ -464,7 +466,7 @@ const char* KeyboardMouse::Key::GetNameForKeyCode(Display* const display, KeyCod
 ControlState KeyboardMouse::Key::GetState() const
 {
   return ControlState(
-      std::ranges::any_of(m_keycodes, std::bind_front(&Key::IsKeyCodePressed, this)));
+      std::ranges::any_of(m_keycodes, [this](KeyCode kc) { return IsKeyCodePressed(kc); }));
 }
 
 void KeyboardMouse::Key::AddKeyCode(KeyCode keycode)

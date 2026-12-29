@@ -12,7 +12,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "Windows")
   add_definitions(-D_CRT_SECURE_NO_WARNINGS)
   add_definitions(-D_CRT_SECURE_NO_DEPRECATE)
   add_definitions(-D_CRT_NONSTDC_NO_WARNINGS)
-  add_definitions(-D_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)
+  add_definitions(-D_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING) 
 endif()
 
 if (NOT MSVC)
@@ -105,6 +105,9 @@ endif()
 
 if (ENABLE_TESTS)
   add_subdirectory(UnitTests)
+  if (ENABLE_QT)
+    add_subdirectory(QtTests)
+  endif()
 endif()
 
 if (DSPTOOL)

@@ -23,5 +23,8 @@ int main(int argc, char** argv)
   Common::RegisterMsgAlertHandler(TestMsgHandler);
 
   ::testing::InitGoogleTest(&argc, argv);
+  // "fast" death tests fork() and can hang once other suites have started worker threads
+  // (libusb, etc.). Prefer re-exec so remaining EXPECT_DEATH cases stay safe.
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
   return RUN_ALL_TESTS();
 }

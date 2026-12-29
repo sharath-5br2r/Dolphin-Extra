@@ -1,15 +1,17 @@
 add_library(updatercommon
+  Platform.h
   UI.h
   UpdaterCommon.cpp
   UpdaterCommon.h
+  UpdaterZip.cpp
+  UpdaterZip.h
 )
 
 target_link_libraries(updatercommon PRIVATE
   uicommon
-  MbedTLS::mbedtls
-  ZLIB::ZLIB
-  ed25519
+  MINIZIP::minizip-ng
   cpp-optparse
+  fmt::fmt
 )
 
 if(MSVC)

@@ -3,6 +3,10 @@
 
 #include "DolphinQt/RenderWidget.h"
 
+#include "DolphinQt/QtUtils/RenderSurfaceHost.h"
+
+#include <algorithm>
+
 #include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -15,7 +19,9 @@
 #include <QPalette>
 #include <QScreen>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QWindow>
+#include "Common/BigPicture/PresentationState.h"
 
 #include "Core/Config/MainSettings.h"
 #include "Core/Core.h"
@@ -23,12 +29,15 @@
 #include "Core/System.h"
 
 #include "DolphinQt/Host.h"
+#include "DolphinQt/QtUtils/ImGuiKeyEvent.h"
 #include "DolphinQt/QtUtils/ModalMessageBox.h"
 #include "DolphinQt/Resources.h"
 #include "DolphinQt/Settings.h"
 
 #include "InputCommon/ControllerInterface/ControllerInterface.h"
 
+#include "VideoCommon/BigPicture/Runtime.h"
+#include "VideoCommon/BigPicture/StandaloneSession.h"
 #include "VideoCommon/Present.h"
 
 #ifdef _WIN32
@@ -42,6 +51,7 @@ RenderWidget::RenderWidget(QWidget* parent) : QWidget(parent)
   setWindowIcon(Resources::GetAppIcon());
   setWindowRole(QStringLiteral("renderer"));
   setAcceptDrops(true);
+  setFocusPolicy(Qt::StrongFocus);
 
   QPalette p;
   p.setColor(QPalette::Window, Qt::black);
@@ -72,6 +82,12 @@ RenderWidget::RenderWidget(QWidget* parent) : QWidget(parent)
           Qt::DirectConnection);
   connect(this, &RenderWidget::FocusChanged, Host::GetInstance(), &Host::SetRenderFocus,
           Qt::DirectConnection);
+  connect(Host::GetInstance(), &Host::UpdateAndRecenterCursor, this, [this](bool locked) {
+    setCursor(locked && Settings::Instance().GetCursorVisibility() ==
+                            Config::Get(Config::MAIN_SHOW_CURSOR) ?
+                  Qt::BlankCursor :
+                  Qt::ArrowCursor);
+  });
 
   m_mouse_timer = new QTimer(this);
   connect(m_mouse_timer, &QTimer::timeout, this, &RenderWidget::HandleCursorTimer);
@@ -96,7 +112,28 @@ RenderWidget::RenderWidget(QWidget* parent) : QWidget(parent)
 
 QPaintEngine* RenderWidget::paintEngine() const
 {
-  return nullptr;
+  return m_surface_host ? QWidget::paintEngine() : nullptr;
+}
+
+RenderWidget::~RenderWidget() = default;
+
+void RenderWidget::PrepareRenderSurface(bool recreate)
+{
+  if (!m_surface_host)
+  {
+    // The persistent shell paints a plain background while no graphics owner exists.
+    // The native child alone uses direct graphics rendering.
+    setAttribute(Qt::WA_PaintOnScreen, false);
+    setAutoFillBackground(true);
+    m_surface_host = std::make_unique<QtUtils::RenderSurfaceHost>(
+        this, [this](void* handle) { emit HandleChanged(handle); });
+  }
+  m_surface_host->Prepare(recreate);
+}
+
+QWindow* RenderWidget::GetRenderSurfaceWindow() const
+{
+  return m_surface_host ? m_surface_host->GetWindow() : windowHandle();
 }
 
 void RenderWidget::dragEnterEvent(QDragEnterEvent* event)
@@ -137,11 +174,11 @@ void RenderWidget::OnHandleChanged(void* handle)
 #ifdef _WIN32
     // Remove rounded corners from the render window on Windows 11
     const DWM_WINDOW_CORNER_PREFERENCE corner_preference = DWMWCP_DONOTROUND;
-    DwmSetWindowAttribute(static_cast<HWND>(handle), DWMWA_WINDOW_CORNER_PREFERENCE,
+    DwmSetWindowAttribute(reinterpret_cast<HWND>(winId()), DWMWA_WINDOW_CORNER_PREFERENCE,
                           &corner_preference, sizeof(corner_preference));
 #endif
   }
-  Host::GetInstance()->SetRenderHandle(handle);
+  Host::GetInstance()->SetRenderHandle(handle, reinterpret_cast<void*>(winId()));
 }
 
 void RenderWidget::OnHideCursorChanged()
@@ -158,6 +195,11 @@ void RenderWidget::OnLockCursorChanged()
 // Calling this at any time will set the cursor (image) to the correct state
 void RenderWidget::UpdateCursor()
 {
+  if (BigPicture::GetPresentationState().IsModal())
+  {
+    setCursor(Qt::ArrowCursor);
+    return;
+  }
   if (!Settings::Instance().GetLockCursor())
   {
     // Only hide if the cursor is automatically locking (it will hide on lock).
@@ -178,6 +220,27 @@ void RenderWidget::UpdateCursor()
   }
 }
 
+void RenderWidget::RefreshInputCapture()
+{
+  const bool modal = BigPicture::GetPresentationState().IsModal();
+  if (modal == m_menu_cursor_open)
+    return;
+  if (modal && !m_menu_cursor_open)
+  {
+    m_menu_cursor_was_locked = m_cursor_locked;
+    SetCursorLocked(false);
+    m_mouse_timer->stop();
+  }
+  else if (!modal && m_menu_cursor_open)
+  {
+    if (m_menu_cursor_was_locked && isActiveWindow())
+      SetCursorLocked(true);
+    m_mouse_timer->start(MOUSE_HIDE_DELAY);
+  }
+  m_menu_cursor_open = modal;
+  UpdateCursor();
+}
+
 void RenderWidget::OnKeepOnTopChanged(bool top)
 {
   const bool was_visible = isVisible();
@@ -195,6 +258,8 @@ void RenderWidget::OnKeepOnTopChanged(bool top)
 
 void RenderWidget::HandleCursorTimer()
 {
+  if (BigPicture::GetPresentationState().IsModal())
+    return;
   if (!isActiveWindow())
     return;
   if ((!Settings::Instance().GetLockCursor() || m_cursor_locked) &&
@@ -218,6 +283,7 @@ void RenderWidget::showFullScreen()
 // Lock the cursor within the window/widget internal borders, including the aspect ratio if wanted
 void RenderWidget::SetCursorLocked(bool locked, bool follow_aspect_ratio)
 {
+  locked = locked && !BigPicture::GetPresentationState().IsModal();
   // It seems like QT doesn't scale the window frame correctly with some DPIs
   // so it might happen that the locked cursor can be on the frame of the window,
   // being able to resize it, but that is a minor problem.
@@ -365,8 +431,16 @@ bool RenderWidget::event(QEvent* event)
   case QEvent::KeyPress:
   {
     QKeyEvent* ke = static_cast<QKeyEvent*>(event);
-    if (ke->key() == Qt::Key_Escape)
-      emit EscapePressed();
+    if (ke->key() == Qt::Key_Escape && !ke->isAutoRepeat())
+    {
+      if (BigPicture::GetPresentationState().IsModal())
+      {
+        // The render owner consumes the queued Escape once, alongside controller Back.
+        return true;
+      }
+      if (!BigPicture::GetPresentationState().GetCapture().keyboard)
+        emit EscapePressed();
+    }
 
     // The render window might flicker on some platforms because Qt tries to change focus to a new
     // element when there is none (?) Handling this event before it reaches QWidget fixes the issue.
@@ -378,6 +452,16 @@ bool RenderWidget::event(QEvent* event)
   // Needed in case a new window open and it moves the mouse
   case QEvent::WindowBlocked:
     SetCursorLocked(false);
+    break;
+  case QEvent::MouseButtonDblClick:
+    if (static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton &&
+        Config::Get(Config::MAIN_FULLSCREEN_ON_DOUBLE_CLICK) &&
+        !BigPicture::GetPresentationState().IsModal() &&
+        !BigPicture::GetPresentationState().GetCapture().mouse)
+    {
+      emit FullscreenRequested();
+      return true;
+    }
     break;
   case QEvent::MouseButtonPress:
 
@@ -403,9 +487,11 @@ bool RenderWidget::event(QEvent* event)
     }
     break;
   case QEvent::WinIdChange:
-    emit HandleChanged(reinterpret_cast<void*>(winId()));
+    if (!m_surface_host)
+      emit HandleChanged(reinterpret_cast<void*>(winId()));
     break;
   case QEvent::Show:
+    SetPresenterKeyMap();
     // Don't do if "stay on top" changed (or was true)
     if (Settings::Instance().GetLockCursor() &&
         Settings::Instance().GetCursorVisibility() != Config::ShowCursor::Constantly &&
@@ -421,7 +507,9 @@ bool RenderWidget::event(QEvent* event)
   // Note that this event in Windows is not always aligned to the window that is highlighted,
   // it's the window that has keyboard and mouse focus
   case QEvent::WindowActivate:
-    if (m_should_unpause_on_focus &&
+    BigPicture::GetPresentationState().SetFocused(true);
+    VideoCommon::BigPicture::Wakeup();
+    if (m_should_unpause_on_focus && !BigPicture::GetPresentationState().IsModal() &&
         Core::GetState(Core::System::GetInstance()) == Core::State::Paused)
     {
       Core::SetState(Core::System::GetInstance(), Core::State::Running);
@@ -444,11 +532,13 @@ bool RenderWidget::event(QEvent* event)
     emit FocusChanged(true);
     break;
   case QEvent::WindowDeactivate:
+    BigPicture::GetPresentationState().SetFocused(false);
     SetCursorLocked(false);
 
     UpdateCursor();
 
     if (Config::Get(Config::MAIN_PAUSE_ON_FOCUS_LOST) &&
+        !BigPicture::GetPresentationState().IsModal() &&
         Core::GetState(Core::System::GetInstance()) == Core::State::Running)
     {
       // If we are declared as the CPU or GPU thread, it means that the real CPU or GPU thread
@@ -498,6 +588,7 @@ bool RenderWidget::event(QEvent* event)
       m_last_window_height = height;
       m_last_window_scale = dpr;
       emit SizeChanged(width, height);
+      VideoCommon::BigPicture::ResizeStandaloneSurface(dpr);
     }
     break;
   }
@@ -521,62 +612,72 @@ bool RenderWidget::event(QEvent* event)
 
 void RenderWidget::PassEventToPresenter(const QEvent* event)
 {
-  if (!Core::IsRunning(Core::System::GetInstance()))
-    return;
+  auto& input = BigPicture::GetPresentationState();
+  const auto snapshot = input.GetSnapshot();
+  const auto generation = snapshot ? snapshot->generation : 0;
 
   switch (event->type())
   {
   case QEvent::KeyPress:
   case QEvent::KeyRelease:
   {
-    // As the imgui KeysDown array is only 512 elements wide, and some Qt keys which
-    // we need to track (e.g. alt) are above this value, we mask the lower 9 bits.
-    // Even masked, the key codes are still unique, so conflicts aren't an issue.
-    // The actual text input goes through AddInputCharactersUTF8().
     const QKeyEvent* key_event = static_cast<const QKeyEvent*>(event);
-    const bool is_down = event->type() == QEvent::KeyPress;
-    const u32 key = static_cast<u32>(key_event->key() & 0x1FF);
-
-    const char* chars = nullptr;
-    QByteArray utf8;
-
-    if (is_down)
-    {
-      utf8 = key_event->text().toUtf8();
-
-      if (utf8.size())
-        chars = utf8.constData();
-    }
-
-    // Pass the key onto Presenter (for the imgui UI)
-    g_presenter->SetKey(key, is_down, chars);
+    QtUtils::QueueImGuiKeyEvent(input, *key_event, generation);
   }
   break;
 
   case QEvent::MouseMove:
-  {
-    // Qt multiplies all coordinates by the scaling factor in highdpi mode, giving us "scaled" mouse
-    // coordinates (as if the screen was standard dpi). We need to update the mouse position in
-    // native coordinates, as the UI (and game) is rendered at native resolution.
-    const float scale = devicePixelRatio();
-    float x = static_cast<const QMouseEvent*>(event)->pos().x() * scale;
-    float y = static_cast<const QMouseEvent*>(event)->pos().y() * scale;
-
-    g_presenter->SetMousePos(x, y);
-  }
-  break;
-
   case QEvent::MouseButtonPress:
   case QEvent::MouseButtonRelease:
+  case QEvent::MouseButtonDblClick:
   {
-    const u32 button_mask = static_cast<u32>(static_cast<const QMouseEvent*>(event)->buttons());
-    g_presenter->SetMousePress(button_mask);
+    // The UI fills the whole surface, so a position relative to the widget maps onto it
+    // exactly, independent of the backbuffer size and devicePixelRatio. Buttons carry their
+    // own position, so a click lands where it was made even without a preceding move.
+    const auto* mouse_event = static_cast<const QMouseEvent*>(event);
+    const auto position = mouse_event->position();
+    input.Enqueue({BigPicture::InputEvent::Type::MousePosition,
+                   generation,
+                   0,
+                   false,
+                   {},
+                   static_cast<float>(position.x() / std::max(1, width())),
+                   static_cast<float>(position.y() / std::max(1, height()))});
+    if (event->type() != QEvent::MouseMove)
+    {
+      input.Enqueue({BigPicture::InputEvent::Type::MouseButtons,
+                     generation,
+                     0,
+                     false,
+                     {},
+                     0,
+                     0,
+                     static_cast<u32>(mouse_event->buttons())});
+    }
   }
   break;
+
+  case QEvent::Wheel:
+  {
+    const auto delta = static_cast<const QWheelEvent*>(event)->angleDelta();
+    input.Enqueue({BigPicture::InputEvent::Type::MouseWheel,
+                   generation,
+                   0,
+                   false,
+                   {},
+                   delta.x() / 120.0f,
+                   delta.y() / 120.0f});
+  }
+  break;
+
+  case QEvent::Leave:
+    input.Enqueue({BigPicture::InputEvent::Type::MouseLeave, generation});
+    break;
 
   default:
     break;
   }
+  VideoCommon::BigPicture::Wakeup();
 }
 
 void RenderWidget::SetPresenterKeyMap()
@@ -587,8 +688,9 @@ void RenderWidget::SetPresenterKeyMap()
       Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_Space, Qt::Key_Return, Qt::Key_Escape,
       Qt::Key_Enter,  // Keypad enter
       Qt::Key_A,      Qt::Key_C,         Qt::Key_V,     Qt::Key_X,      Qt::Key_Y,
-      Qt::Key_Z,
+      Qt::Key_Z,      Qt::Key_F11,       Qt::Key_F1,    Qt::Key_F2,     Qt::Key_F3,
+      Qt::Key_F4,     Qt::Key_F5,        Qt::Key_F6,
   };
 
-  g_presenter->SetKeyMap(key_map);
+  BigPicture::GetPresentationState().SetKeyMap({key_map.begin(), key_map.end()});
 }

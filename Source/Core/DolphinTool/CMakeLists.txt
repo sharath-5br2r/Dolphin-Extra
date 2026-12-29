@@ -22,6 +22,7 @@ endif()
 
 target_link_libraries(dolphin-tool
 PRIVATE
+  core
   discio
   uicommon
   cpp-optparse

@@ -1,6 +1,6 @@
 include(ExternalProject)
 
-if(WIN32 AND DOLPHIN_HOST STREQUAL "x64")
+if(WIN32)
     # From https://mlocati.github.io/articles/gettext-iconv-windows.html, endorsed by GNU: https://www.gnu.org/software/gettext/
     dolphin_fetchcontent_declare(Gettext
         URL https://github.com/mlocati/gettext-iconv-windows/releases/download/v1.0-v1.19/gettext1.0-iconv1.19-static-64.zip

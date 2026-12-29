@@ -29,6 +29,7 @@
 #include "Common/Timer.h"
 #include "Core/CPUThreadConfigCallback.h"
 
+
 class PointerWrap;
 
 namespace Core

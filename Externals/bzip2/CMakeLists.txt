@@ -69,10 +69,15 @@ set(BZIP2_SRCS
   bzip2/bzlib.c
 )
 
+set(BZ_VERSION "1.1.0")
+configure_file(bzip2/bz_version.h.in "${CMAKE_CURRENT_BINARY_DIR}/bz_version.h" @ONLY)
+
 add_library(bzip2 STATIC ${BZIP2_SRCS} ${BZIP2_PUBLIC_HDRS} ${BZIP2_PRIVATE_HDRS})
 add_library(BZip2::BZip2 ALIAS bzip2)
 
 target_include_directories(bzip2
 PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/bzip2
+PRIVATE
+  ${CMAKE_CURRENT_BINARY_DIR}
 )

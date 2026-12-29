@@ -13,6 +13,7 @@ FIND_PATH(
   /usr/include
   /usr/local/include
   ${LIBEVDEV_PATH_INCLUDES}
+  PATH_SUFFIXES libevdev-1.0
 )
 
 FIND_LIBRARY(

@@ -18,6 +18,7 @@
 #include <fmt/ranges.h>
 #include <pugixml.hpp>
 
+#include "Common/DolphinExtra.h"
 #include "Common/BitUtils.h"
 #include "Common/ChunkFile.h"
 #include "Common/CommonPaths.h"
@@ -100,6 +101,17 @@ GameFile::GameFile() = default;
 
 GameFile::GameFile(std::string path) : m_file_path(std::move(path))
 {
+  if (IsWiiSystemMenu())
+  {
+    m_valid = true;
+    m_file_name = "Wii Menu";
+    m_long_names[DiscIO::Language::English] = "Wii Menu";
+    m_descriptions[DiscIO::Language::English] = "Open the Wii System Menu";
+    m_game_id = "WII-MENU";
+    m_title_id = 0x0000000100000002;
+    m_platform = DiscIO::Platform::WiiWAD;
+    return;
+  }
   m_file_name = PathToFileName(m_file_path);
 
   {
@@ -182,6 +194,11 @@ GameFile::GameFile(std::string path) : m_file_path(std::move(path))
   }
 }
 
+bool GameFile::IsWiiSystemMenu() const
+{
+  return m_file_path == DolphinExtra::MENU_PATH;
+}
+
 GameFile::~GameFile() = default;
 
 bool GameFile::IsValid() const
@@ -197,9 +214,6 @@ bool GameFile::IsValid() const
 
 bool GameFile::CustomCoverChanged()
 {
-  if (!m_custom_cover.buffer.empty() || !UseGameCovers())
-    return false;
-
   std::string path, name;
   SplitPath(m_file_path, &path, &name, nullptr);
 
@@ -216,10 +230,15 @@ bool GameFile::CustomCoverChanged()
     success = File::Exists(alt_cover_path) && File::ReadFileToString(alt_cover_path, contents);
   }
 
+  std::vector<u8> buffer;
   if (success)
-    m_pending.custom_cover.buffer = {contents.begin(), contents.end()};
+    buffer.assign(contents.begin(), contents.end());
 
-  return success;
+  if (buffer == m_custom_cover.buffer)
+    return false;
+
+  m_pending.custom_cover.buffer = std::move(buffer);
+  return true;
 }
 
 void GameFile::DownloadDefaultCover()
@@ -502,6 +521,8 @@ const std::string& GameFile::GetName(const Core::TitleDatabase& title_database) 
 
 const std::string& GameFile::GetName(Variant variant) const
 {
+  if (IsWiiSystemMenu())
+    return m_file_name;
   if (variant == Variant::LongAndPossiblyCustom && !m_custom_name.empty())
     return m_custom_name;
 

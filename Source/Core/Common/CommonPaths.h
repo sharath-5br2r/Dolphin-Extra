@@ -8,7 +8,11 @@
 #define DIR_SEP_CHR '/'
 
 // The current working directory
+#ifdef __APPLE__
+#define ROOT_DIR "_NSGetExecutablePath"
+#else
 #define ROOT_DIR "."
+#endif
 
 // The normal user directory
 #ifdef _WIN32
@@ -50,6 +54,10 @@
 #define TRI_USER_DIR "Triforce"
 #define CONFIG_DIR "Config"
 #define GAMESETTINGS_DIR "GameSettings"
+#define STATFILES_DIR "StatFiles"
+#define MSSBFILES_DIR "MarioSuperstarBaseball"
+#define HUDFILES_DIR "HudFiles"
+#define STATELOGGERFILES_DIR "StateLoggerFiles"
 #define MAPS_DIR "Maps"
 #define CACHE_DIR "Cache"
 #define COVERCACHE_DIR "GameCovers"
@@ -77,10 +85,9 @@
 #define WII_WC24CONF_DIR "shared2" DIR_SEP "wc24"
 #define RESOURCES_DIR "Resources"
 #define THEMES_DIR "Themes"
+#define TEXTUREPACKS_DIR "TexturePacks"
 #define STYLES_DIR "Styles"
 #define GBASAVES_DIR "Saves"
-#define ANAGLYPH_DIR "Anaglyph"
-#define PASSIVE_DIR "Passive"
 #define PIPES_DIR "Pipes"
 #define MEMORYWATCHER_DIR "MemoryWatcher"
 #define WFSROOT_DIR "WFS"
@@ -92,17 +99,21 @@
 #define WIISDSYNC_DIR "WiiSDSync"
 #define ASSEMBLY_DIR "SavedAssembly"
 #define WIIBANNERS_DIR "WiiBanners"
+#define NETPLAY_SAVE_DIR "NetplaySave"
+#define LAUNCHER_DIR "Launcher"
 #define SOUNDS_DIR "Sounds"
+#define MODLOADER_DIR "ModLoader"
 
 // This one is only used to remove it if it was present
 #define SHADERCACHE_LEGACY_DIR "ShaderCache"
 
 // The theme directory used by default
-#define DEFAULT_THEME_DIR "Clean"
+#define DEFAULT_THEME_DIR "Clean Emerald"
 
 // Filenames
 // Files in the directory returned by GetUserPath(D_CONFIG_IDX)
 #define DOLPHIN_CONFIG "Dolphin.ini"
+#define LOCALPLAYERS_CONFIG "LocalPlayers.ini"
 #define GCPAD_CONFIG "GCPadNew.ini"
 #define WIIPAD_CONFIG "WiimoteNew.ini"
 #define GCKEYBOARD_CONFIG "GCKeyNew.ini"
@@ -148,12 +159,14 @@
 
 #define WII_STATE "state.dat"
 
-#define WII_SD_CARD_IMAGE "WiiSD.raw"
+#define WII_SD_CARD_IMAGE "sd.raw"
 #define WII_BTDINF_BACKUP "btdinf.bak"
 
 #define WII_SETTING "setting.txt"
 
 #define GECKO_CODE_HANDLER "codehandler.bin"
+
+#define BRAWL_SAVE_FILE "autosv0.bin"
 
 // Subdirs in Sys
 #define GC_SYS_DIR "GC"
@@ -166,6 +179,7 @@
 // GPU drivers
 #define GPU_DRIVERS "GpuDrivers"
 #define GPU_DRIVERS_EXTRACTED "Extracted"
+#define GPU_DRIVERS_INSTALLED "Installed"
 #define GPU_DRIVERS_TMP "Tmp"
 #define GPU_DRIVERS_HOOK "Hook"
 #define GPU_DRIVERS_FILE_REDIRECT "FileRedirect"
