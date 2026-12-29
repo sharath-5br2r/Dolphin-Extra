@@ -86,7 +86,7 @@ Dolphin Extra tracks and incorporates work from these downstream repositories:
 - [PrimeHack](https://github.com/shiiion/dolphin)
 - [ilyalissoboi/dolphin](https://github.com/ilyalissoboi/dolphin)
 
-Dolphin Extra is unofficial and is not affiliated with the Dolphin Emulator project. Dolphin and the included fork contributions retain their respective licenses and notices. The entire merging of these patches and CI enhancements is performed with AI assistance.
+Dolphin Extra is unofficial and is not affiliated with the Dolphin Emulator project. Dolphin and the included fork contributions retain their respective licenses and notices. The entire merging of these patches and CI enhancements is performed with AI assistance. **HEAVY AI USAGE IS USED, DO NOT CONTRIBUTE TO DOLPHIN WITH THIS BASE**
 
 ## Source fork readmes and guides
 
